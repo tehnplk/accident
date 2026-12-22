@@ -10,7 +10,7 @@ import {
 import { normalizeShiftName } from "@/lib/shift";
 
 const PAGE_SIZES = new Set([20, 50, 100]);
-const MIN_PATIENT_VISIT_DATE = "2026-04-10";
+const MIN_PATIENT_VISIT_DATE = "2026-12-22";
 
 type CreatePatientBody = {
   hoscode?: string;
