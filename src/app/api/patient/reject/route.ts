@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { dbQuery } from "@/lib/db";
 import {
+  denyOtherHospital,
   getPatientAesSecret,
   patientApiAuthorized,
   patientDecryptedColumnSql,
@@ -47,6 +48,9 @@ export async function PATCH(request: NextRequest) {
     if (isRejected && !rejectedNote) {
       return NextResponse.json({ message: "rejected_note is required" }, { status: 400 });
     }
+
+    const denied = await denyOtherHospital(request, patientId);
+    if (denied) return denied;
 
     const aesSecret = getPatientAesSecret();
     const sql = `

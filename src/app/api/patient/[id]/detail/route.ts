@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { dbQuery } from "@/lib/db";
-import { patientApiAuthorized } from "@/lib/patient-security";
+import { denyOtherHospital, patientApiAuthorized } from "@/lib/patient-security";
 
 type RouteContext = {
   params: Promise<{ id: string }>;
@@ -72,6 +72,9 @@ export async function GET(_request: NextRequest, context: RouteContext) {
       return NextResponse.json({ message: "Invalid patient id" }, { status: 400 });
     }
 
+    const denied = await denyOtherHospital(_request, patientId);
+    if (denied) return denied;
+
     const result = await dbQuery<Record<string, unknown>>(
       `
         SELECT
@@ -126,6 +129,9 @@ export async function PUT(request: NextRequest, context: RouteContext) {
     if (!Number.isFinite(patientId) || patientId <= 0) {
       return NextResponse.json({ message: "Invalid patient id" }, { status: 400 });
     }
+
+    const denied = await denyOtherHospital(request, patientId);
+    if (denied) return denied;
 
     const payload = (await request.json().catch(() => ({}))) as DetailPayload;
     const source = payload.detail ?? payload;

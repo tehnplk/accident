@@ -234,7 +234,8 @@ function ChiefComplaintCell({
   highlighted = false,
 }: {
   value: string | null;
-  onOpen: () => void;
+  /** Omitted when the user may not open this patient. */
+  onOpen?: () => void;
   highlighted?: boolean;
 }) {
   const text = value?.trim() || "-";
@@ -248,10 +249,11 @@ function ChiefComplaintCell({
     <div className="group relative">
       <button
         type="button"
-        className={`w-full cursor-pointer text-left text-[10px] leading-5 transition focus:outline-none ${
-          highlighted ? "text-orange-700 hover:text-orange-800" : "text-slate-700 hover:text-sky-700"
+        className={`w-full text-left text-[10px] leading-5 transition enabled:cursor-pointer focus:outline-none ${
+          highlighted ? "text-orange-700 enabled:hover:text-orange-800" : "text-slate-700 enabled:hover:text-sky-700"
         }`}
         onClick={onOpen}
+        disabled={!onOpen}
       >
         <span
           className="block overflow-hidden break-words"
@@ -263,13 +265,15 @@ function ChiefComplaintCell({
         >
           {text}
         </span>
-        <span
-          className={`mt-1 inline-flex text-[10px] font-medium underline underline-offset-2 ${
-            highlighted ? "text-orange-600" : "text-sky-600"
-          }`}
-        >
-          ดูเพิ่มเติม
-        </span>
+        {onOpen ? (
+          <span
+            className={`mt-1 inline-flex text-[10px] font-medium underline underline-offset-2 ${
+              highlighted ? "text-orange-600" : "text-sky-600"
+            }`}
+          >
+            ดูเพิ่มเติม
+          </span>
+        ) : null}
       </button>
 
       <div
@@ -367,7 +371,8 @@ function DiagnosisCell({
   onOpen,
 }: {
   pdx: unknown;
-  onOpen: () => void;
+  /** Omitted when the user may not open this patient. */
+  onOpen?: () => void;
 }) {
   const pdxText = formatDx(pdx) || "-";
 
@@ -384,18 +389,20 @@ function DiagnosisCell({
         >
           {pdxText}
         </span>
-        <button
-          type="button"
-          className="mt-1 inline-flex h-5 w-5 cursor-pointer items-center justify-center text-sky-600 transition hover:text-sky-800 focus:outline-none"
-          aria-label="ดูรายการรหัสโรค"
-          onClick={onOpen}
-        >
-          <FileText size={13} />
-        </button>
+        {onOpen ? (
+          <button
+            type="button"
+            className="mt-1 inline-flex h-5 w-5 cursor-pointer items-center justify-center text-sky-600 transition hover:text-sky-800 focus:outline-none"
+            aria-label="ดูรายการรหัสโรค"
+            onClick={onOpen}
+          >
+            <FileText size={13} />
+          </button>
+        ) : null}
       </div>
 
       <div className="pointer-events-none absolute bottom-full left-0 z-20 mb-1 hidden w-80 max-w-[30rem] border border-sky-200 bg-white/95 p-2 text-[10px] leading-5 text-slate-700 shadow-xl backdrop-blur-sm group-hover:block">
-        <div className="font-semibold text-sky-700">กดรูปกระดาษเพื่อดูรหัสโรคทั้งหมด</div>
+        {onOpen ? <div className="font-semibold text-sky-700">กดรูปกระดาษเพื่อดูรหัสโรคทั้งหมด</div> : null}
         <div className="mt-1 break-words">{pdxText}</div>
       </div>
     </div>
@@ -3099,16 +3106,20 @@ export function PatientDataGrid({ initialData }: PatientDataGridProps) {
                       <ChiefComplaintCell
                         value={row.cc}
                         highlighted={Boolean(row.has_expect_not_accident)}
-                        onOpen={() => setSelectedChiefComplaintRow(row)}
+                        onOpen={canEditRow(row) ? () => setSelectedChiefComplaintRow(row) : undefined}
                       />
                     </td>
                     <td className="px-2 py-3">
                       <DiagnosisCell
                         pdx={row.pdx}
-                        onOpen={() => {
-                          setError(null);
-                          setSelectedDiagnosisRow(row);
-                        }}
+                        onOpen={
+                          canEditRow(row)
+                            ? () => {
+                                setError(null);
+                                setSelectedDiagnosisRow(row);
+                              }
+                            : undefined
+                        }
                       />
                     </td>
                     <td className="break-words px-2 py-3">{row.area ?? "-"}</td>
@@ -3119,9 +3130,10 @@ export function PatientDataGrid({ initialData }: PatientDataGridProps) {
                       <div className="flex items-center justify-end">
                         <button
                           type="button"
-                          className={`inline-flex h-8 w-8 items-center justify-center border ${canEditRow(row) ? "border-sky-300 bg-sky-50 text-sky-700 hover:bg-sky-100 cursor-pointer" : "border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 cursor-pointer"}`}
+                          className={`inline-flex h-8 w-8 items-center justify-center border ${canEditRow(row) ? "border-sky-300 bg-sky-50 text-sky-700 hover:bg-sky-100 cursor-pointer" : "border-slate-200 bg-slate-50 text-slate-300 cursor-not-allowed"}`}
                           onClick={() => startEdit(row)}
-                          title={canEditRow(row) ? "บันทึกจุดเกิดเหตุ" : "ดูจุดเกิดเหตุ"}
+                          title={canEditRow(row) ? "บันทึกจุดเกิดเหตุ" : "เปิดได้เฉพาะผู้ป่วยของหน่วยงานตนเอง"}
+                          disabled={!canEditRow(row)}
                         >
                           <MapPin size={16} />
                         </button>
@@ -3131,9 +3143,10 @@ export function PatientDataGrid({ initialData }: PatientDataGridProps) {
                       <div className="flex items-center justify-end">
                         <button
                           type="button"
-                          className={`inline-flex h-8 w-8 items-center justify-center border ${canEditRow(row) ? "border-sky-300 bg-sky-50 text-sky-700 hover:bg-sky-100 cursor-pointer" : "border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 cursor-pointer"}`}
+                          className={`inline-flex h-8 w-8 items-center justify-center border ${canEditRow(row) ? "border-sky-300 bg-sky-50 text-sky-700 hover:bg-sky-100 cursor-pointer" : "border-slate-200 bg-slate-50 text-slate-300 cursor-not-allowed"}`}
                           onClick={() => openDetailModal(row)}
-                          title={canEditRow(row) ? "กรอกข้อมูลเพิ่มเติม" : "ดูข้อมูลเพิ่มเติม"}
+                          title={canEditRow(row) ? "กรอกข้อมูลเพิ่มเติม" : "เปิดได้เฉพาะผู้ป่วยของหน่วยงานตนเอง"}
+                          disabled={!canEditRow(row)}
                         >
                           <FileText size={16} />
                         </button>

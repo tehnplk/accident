@@ -1,6 +1,8 @@
 import "server-only";
 
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { NextResponse } from "next/server";
+import { dbQuery } from "@/lib/db";
 
 const PATIENT_API_TOKEN_SCOPE = "patient-api";
 /** Hospital tokens (scripts/issue-send-token.mjs): may POST /api/patient, nothing else. */
@@ -36,7 +38,12 @@ function signJwtPart(value: string, secret: string) {
 type PatientApiJwtPayload = {
   scope: string;
   exp: number;
+  /** Organisations of the signed-in user. Absent in tokens issued to other systems, which are not limited. */
+  hcodes?: string[];
 };
+
+/** Staff of the provincial health office may open every patient. */
+const ALL_PATIENTS_ORG_CODE = "00051";
 
 export function getPatientAesSecret() {
   return getRequiredEnv("PATIENT_AES_SECRET");
@@ -46,13 +53,15 @@ export function getPatientApiJwtSecret() {
   return getRequiredEnv("PATIENT_API_JWT_SECRET");
 }
 
-export function createPatientApiToken() {
+/** Token for the patient page of a signed-in user. */
+export function createPatientApiToken(hcodes: string[]) {
   const secret = getPatientApiJwtSecret();
   const header = base64UrlEncode(JSON.stringify({ alg: "HS256", typ: "JWT" }));
   const payload = base64UrlEncode(
     JSON.stringify({
       scope: PATIENT_API_TOKEN_SCOPE,
       exp: Math.floor(Date.now() / 1000) + PATIENT_API_TOKEN_TTL_SECONDS,
+      hcodes,
     } satisfies PatientApiJwtPayload),
   );
   const message = `${header}.${payload}`;
@@ -99,6 +108,23 @@ export function readPatientApiToken(request: Request) {
 export function patientApiAuthorized(request: Request, extraScope?: string) {
   const token = readPatientApiToken(request);
   return token ? verifyPatientApiToken(token, extraScope) : false;
+}
+
+/** The hospitals an already verified token is limited to, or null when it is not limited. */
+export function patientTokenHospitals(request: Request) {
+  const payload = JSON.parse(base64UrlDecode(readPatientApiToken(request).split(".")[1])) as PatientApiJwtPayload;
+  return !payload.hcodes || payload.hcodes.includes(ALL_PATIENTS_ORG_CODE) ? null : payload.hcodes;
+}
+
+/** 403 response when the patient belongs to another hospital, otherwise null. Call after patientApiAuthorized. */
+export async function denyOtherHospital(request: Request, patientId: number) {
+  const hospitals = patientTokenHospitals(request);
+  if (!hospitals) return null;
+  const { rows } = await dbQuery<{ hoscode: string | null }>("SELECT hoscode FROM public.patient WHERE id = $1", [
+    patientId,
+  ]);
+  if (rows.length === 0 || hospitals.includes(rows[0].hoscode ?? "")) return null;
+  return NextResponse.json({ message: "เปิดได้เฉพาะผู้ป่วยของหน่วยงานตนเอง" }, { status: 403 });
 }
 
 export function patientEncryptedValueSql(valueParamIndex: number, secretParamIndex: number) {

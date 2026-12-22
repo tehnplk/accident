@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { dbTransaction } from "@/lib/db";
-import { patientApiAuthorized } from "@/lib/patient-security";
+import { patientApiAuthorized, patientTokenHospitals } from "@/lib/patient-security";
 
 export const runtime = "nodejs";
 
@@ -143,6 +143,11 @@ export async function POST(request: NextRequest) {
   try {
     if (!patientApiAuthorized(request)) {
       return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+    }
+
+    // A hospital user's page token must not read other hospitals' data through SQL.
+    if (patientTokenHospitals(request)) {
+      return NextResponse.json({ message: "Forbidden" }, { status: 403 });
     }
 
     const rawBody = await request.text();

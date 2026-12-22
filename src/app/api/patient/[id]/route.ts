@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { dbQuery, dbTransaction } from "@/lib/db";
 import {
+  denyOtherHospital,
   getPatientAesSecret,
   patientApiAuthorized,
   patientDecryptedColumnSql,
@@ -103,6 +104,9 @@ export async function PATCH(
     if (!Number.isFinite(rowId) || rowId <= 0) {
       return NextResponse.json({ message: "Invalid patient id" }, { status: 400 });
     }
+
+    const denied = await denyOtherHospital(request, rowId);
+    if (denied) return denied;
 
     const body = (await request.json()) as UpdateBody;
     const aesSecret = getPatientAesSecret();
@@ -261,6 +265,9 @@ export async function DELETE(
     if (!Number.isFinite(rowId) || rowId <= 0) {
       return NextResponse.json({ message: "Invalid patient id" }, { status: 400 });
     }
+
+    const denied = await denyOtherHospital(request, rowId);
+    if (denied) return denied;
 
     const deleted = await dbTransaction(async (client) => {
       await client.query("DELETE FROM public.patient_detail WHERE patient_id = $1", [rowId]);

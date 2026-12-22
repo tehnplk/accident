@@ -221,7 +221,7 @@ function buildPatientQuery(filters: FilterState) {
   };
 }
 
-async function loadInitialData(filters: FilterState): Promise<PatientGridInitialData> {
+async function loadInitialData(filters: FilterState, hcodes: string[]): Promise<PatientGridInitialData> {
   const { countQuery, dataQuery, countValues, pageValues } = buildPatientQuery(filters);
   const hospitalQuery = `
     SELECT DISTINCT hoscode, hosname
@@ -255,7 +255,7 @@ async function loadInitialData(filters: FilterState): Promise<PatientGridInitial
     rows,
     total: countResult.rows[0]?.total ?? 0,
     filters,
-    authToken: createPatientApiToken(),
+    authToken: createPatientApiToken(hcodes),
     canExportXlsx: false,
     canManageUsers: false,
     hospitalChoices: hospitalResult.rows,
@@ -272,7 +272,8 @@ export default async function PatientPage(props: PatientPageProps) {
   const session = await auth();
   if (session?.user?.status !== "approved") redirect("/login");
   const profile = parseProfileFromSession(session);
-  const canExportXlsx = extractProfileOrganizationHcodes(profile).length > 0;
+  const hcodes = extractProfileOrganizationHcodes(profile);
+  const canExportXlsx = hcodes.length > 0;
   if (profile) {
     const fullName =
       [profile.title_th, profile.firstname_th, profile.lastname_th].filter(Boolean).join("") ||
@@ -301,7 +302,7 @@ export default async function PatientPage(props: PatientPageProps) {
     });
   }
 
-  const initialData = await loadInitialData(initialFilters);
+  const initialData = await loadInitialData(initialFilters, hcodes);
   initialData.canExportXlsx = canExportXlsx;
   initialData.canManageUsers = session.user.isSuper ?? false;
   initialData.userProfile = profile ?? null;

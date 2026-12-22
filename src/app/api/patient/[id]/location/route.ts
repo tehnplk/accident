@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { dbQuery } from "@/lib/db";
-import { patientApiAuthorized } from "@/lib/patient-security";
+import { denyOtherHospital, patientApiAuthorized } from "@/lib/patient-security";
 
 type LocationBody = {
   prov_code?: string;
@@ -95,6 +95,9 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ id
       return NextResponse.json({ message: "Invalid patient id" }, { status: 400 });
     }
 
+    const denied = await denyOtherHospital(_request, patientId);
+    if (denied) return denied;
+
     const row = await fetchLatestLocation(patientId);
     return NextResponse.json({ row });
   } catch (error) {
@@ -120,6 +123,9 @@ export async function PUT(request: NextRequest, context: { params: Promise<{ id:
     if (!patientId) {
       return NextResponse.json({ message: "Invalid patient id" }, { status: 400 });
     }
+
+    const denied = await denyOtherHospital(request, patientId);
+    if (denied) return denied;
 
     const body = (await request.json()) as LocationBody;
     const values = [

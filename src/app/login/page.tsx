@@ -70,7 +70,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
                 เข้าสู่ระบบ
               </button>
             </form>
-            <p className="mt-4 text-sm">เข้าใช้ครั้งแรกต้องรอผู้ดูแลระบบอนุมัติก่อน</p>
+            <p className="mt-4 text-sm">รพ. ในสังกัด สสจ.พิษณุโลก เข้าใช้ได้ทันที หน่วยงานอื่นต้องรอผู้ดูแลระบบอนุมัติ</p>
           </>
         )}
 
