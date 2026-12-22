@@ -3,82 +3,52 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
-import { Activity, Clock3, Skull, Users, X } from "lucide-react";
-import {
-  ArcElement,
-  BarElement,
-  CategoryScale,
-  Chart as ChartJS,
-  Filler,
-  Legend,
-  LinearScale,
-  LineElement,
-  PointElement,
-  Tooltip,
-  type Plugin,
-} from "chart.js";
-import { Bar, Doughnut, Line } from "react-chartjs-2";
+import { Clock3, X } from "lucide-react";
+import { BarElement, CategoryScale, Chart as ChartJS, LinearScale, Tooltip, type Plugin } from "chart.js";
+import { Bar } from "react-chartjs-2";
 import type {
-  DashboardBarRow,
-  DashboardHospitalTotalRow,
   DashboardLinePoint,
   DashboardLastSyncRow,
   DashboardSegment,
   DashboardSummary,
 } from "@/lib/dashboard-summary";
+import { thaiFont } from "@/lib/thai-font";
 
-ChartJS.register(
-  ArcElement,
-  BarElement,
-  CategoryScale,
-  Filler,
-  Legend,
-  LinearScale,
-  LineElement,
-  PointElement,
-  Tooltip,
-);
+ChartJS.register(BarElement, CategoryScale, LinearScale, Tooltip);
 
-const barEndValuePlugin: Plugin<"bar"> = {
-  id: "barSegmentValue",
+// One meaning per color across the whole page.
+const TOTAL_COLOR = "#1b64be";
+const INJURED_COLOR = "#f2a600";
+const DEATH_COLOR = "#c92a2a";
+
+const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-offset-2";
+
+const columnValuePlugin: Plugin<"bar"> = {
+  id: "columnValue",
   afterDatasetsDraw(chart) {
     const { ctx } = chart;
     ctx.save();
-    ctx.font = "600 9px sans-serif";
-    ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
-    ctx.textBaseline = "middle";
+    ctx.font = `600 12px ${thaiFont.style.fontFamily}`;
+    ctx.fillStyle = "#1e293b";
     ctx.textAlign = "center";
-
-    chart.data.datasets.forEach((dataset, datasetIndex) => {
-      const meta = chart.getDatasetMeta(datasetIndex);
-      if (meta.hidden) return;
-
-      meta.data.forEach((bar, index) => {
-        const value = Number(dataset.data[index] ?? 0);
-        if (!Number.isFinite(value) || value <= 0) return;
-
-        const barShape = bar as typeof bar & { base: number; x: number; y: number };
-        const left = Math.min(barShape.x, barShape.base);
-        const right = Math.max(barShape.x, barShape.base);
-        const text = value.toLocaleString("th-TH");
-        const segmentWidth = right - left;
-        const isDeathSegment = datasetIndex === 1;
-        const fontSize = isDeathSegment && segmentWidth < 18 ? 8 : 9;
-        const minWidth = isDeathSegment ? Math.max(8, text.length * 4) : Math.max(14, text.length * 4.75);
-        if (segmentWidth < minWidth) return;
-
-        ctx.font = `600 ${fontSize}px sans-serif`;
-        const centerX = left + (right - left) / 2;
-        ctx.fillText(text, centerX, barShape.y);
-      });
+    ctx.textBaseline = "bottom";
+    chart.getDatasetMeta(0).data.forEach((column, index) => {
+      const value = Number(chart.data.datasets[0].data[index] ?? 0);
+      if (value > 0) ctx.fillText(value.toLocaleString("th-TH"), column.x, column.y - 4);
     });
-
     ctx.restore();
   },
 };
 
 type DashboardHomeProps = {
   initialData: DashboardSummary;
+};
+
+type CaseRow = {
+  key: string;
+  name: string;
+  injured: number;
+  deaths: number;
 };
 
 function LastSyncDialog({
@@ -98,99 +68,58 @@ function LastSyncDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/35 px-4 py-5 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 px-4 py-5"
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
     >
       <div
-        className="flex max-h-[calc(100vh-3rem)] w-full max-w-4xl flex-col overflow-hidden border border-sky-200 bg-white shadow-[0_30px_90px_rgba(15,23,42,0.18)]"
+        className="flex max-h-[calc(100vh-3rem)] w-full max-w-3xl flex-col overflow-hidden rounded-xl bg-white"
         role="dialog"
         aria-modal="true"
         aria-labelledby="last-sync-dialog-title"
       >
-        <div className="flex items-start justify-between gap-4 border-b border-sky-100 bg-sky-50/50 px-4 py-4 sm:px-5">
-          <div>
-            <h2 id="last-sync-dialog-title" className="text-[14px] font-semibold text-slate-900">
-              Last Sync
-            </h2>
-            <p className="mt-1 text-[12px] text-slate-500">เวลาล่าสุดของแต่ละโรงพยาบาลจากตาราง sync_log</p>
-          </div>
+        <div className="flex items-center justify-between gap-4 bg-[#1b64be] px-5 py-4 text-white">
+          <h2 id="last-sync-dialog-title" className="text-lg font-bold">
+            การส่งข้อมูลล่าสุดของแต่ละโรงพยาบาล
+          </h2>
           <button
             type="button"
-            className="inline-flex h-9 w-9 items-center justify-center border border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100"
+            autoFocus
+            className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg hover:bg-white/15 focus-visible:outline-white ${FOCUS_RING}`}
             onClick={onClose}
-            aria-label="Close last sync dialog"
+            aria-label="ปิด"
           >
-            <X size={16} />
+            <X size={20} />
           </button>
         </div>
 
-        <div className="overflow-y-auto px-4 py-4 sm:px-5">
-          <div className="overflow-x-auto border border-sky-100 bg-white">
-            <table className="min-w-[720px] divide-y divide-sky-100 text-[12px]">
-              <thead className="bg-sky-50/70 text-slate-600">
+        <div className="overflow-auto px-5 py-4">
+          {rows.length === 0 ? (
+            <EmptyState>ยังไม่มีโรงพยาบาลส่งข้อมูลเข้ามา</EmptyState>
+          ) : (
+            <table className="w-full text-left text-sm text-slate-800">
+              <thead className="text-slate-600">
                 <tr>
-                  <th className="w-16 px-3 py-3 text-left font-semibold">#</th>
-                  <th className="w-28 px-3 py-3 text-left font-semibold">hoscode</th>
-                  <th className="px-3 py-3 text-left font-semibold">hosname</th>
-                  <th className="w-56 px-3 py-3 text-left font-semibold">date_time_sync</th>
-                  <th className="w-24 px-3 py-3 text-right font-semibold">rows</th>
+                  <th className="py-2 pr-4 font-semibold">โรงพยาบาล</th>
+                  <th className="py-2 pr-4 font-semibold">ส่งล่าสุด</th>
+                  <th className="py-2 text-right font-semibold">จำนวนแถว</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
-                {rows.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} className="px-3 py-6 text-center text-slate-500">
-                      ยังไม่มีข้อมูล sync_log
+              <tbody className="divide-y divide-slate-200">
+                {rows.map((row) => (
+                  <tr key={row.hoscode}>
+                    <td className="py-3 pr-4 font-medium">
+                      {row.hosname} <span className="whitespace-nowrap font-normal text-slate-600">({row.hoscode})</span>
                     </td>
+                    <td className="py-3 pr-4 tabular-nums">{row.dateTimeSync}</td>
+                    <td className="py-3 text-right tabular-nums">{row.rows.toLocaleString("th-TH")}</td>
                   </tr>
-                ) : (
-                  rows.map((row, index) => (
-                    <tr key={`${row.hoscode}-${row.hosname}-${row.dateTimeSync}`} className="text-slate-700">
-                      <td className="px-3 py-3">{index + 1}</td>
-                      <td className="whitespace-nowrap px-3 py-3">{row.hoscode}</td>
-                      <td className="px-3 py-3">{row.hosname}</td>
-                      <td className="whitespace-nowrap px-3 py-3">{row.dateTimeSync}</td>
-                      <td className="whitespace-nowrap px-3 py-3 text-right">{row.rows}</td>
-                    </tr>
-                  ))
-                )}
+                ))}
               </tbody>
             </table>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function SummaryCard({
-  label,
-  value,
-  icon,
-  className,
-  iconClassName,
-}: {
-  label: string;
-  value: number;
-  icon: ReactNode;
-  className: string;
-  iconClassName: string;
-}) {
-  return (
-    <div className={`rounded-[26px] border p-5 shadow-[0_18px_55px_rgba(15,23,42,0.08)] ${className}`}>
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <p className="text-sm font-semibold text-slate-700">{label}</p>
-          <div className="mt-3 flex items-end gap-2">
-            <span className="text-4xl font-semibold tracking-tight text-slate-950">{value}</span>
-            <span className="pb-1 text-base font-medium text-slate-600">ราย</span>
-          </div>
-        </div>
-        <div className={`flex h-12 w-12 items-center justify-center rounded-2xl border ${iconClassName}`}>
-          {icon}
+          )}
         </div>
       </div>
     </div>
@@ -202,337 +131,225 @@ function formatPercent(value: number, total: number) {
   return `${Math.round((value / total) * 100)}%`;
 }
 
-function toThaiDate(isoDate: string | null) {
+const MONTH_LABELS = [
+  "ม.ค.",
+  "ก.พ.",
+  "มี.ค.",
+  "เม.ย.",
+  "พ.ค.",
+  "มิ.ย.",
+  "ก.ค.",
+  "ส.ค.",
+  "ก.ย.",
+  "ต.ค.",
+  "พ.ย.",
+  "ธ.ค.",
+];
+
+function toThaiDate(isoDate: string | null, withYear = true) {
   if (!isoDate) return "-";
 
   const match = isoDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!match) return isoDate;
+  const monthLabel = match ? MONTH_LABELS[Number(match[2]) - 1] : undefined;
+  if (!match || !monthLabel) return isoDate;
 
-  const year = Number.parseInt(match[1], 10);
-  const month = Number.parseInt(match[2], 10);
-  const day = match[3];
-  const monthLabels = [
-    "ม.ค.",
-    "ก.พ.",
-    "มี.ค.",
-    "เม.ย.",
-    "พ.ค.",
-    "มิ.ย.",
-    "ก.ค.",
-    "ส.ค.",
-    "ก.ย.",
-    "ต.ค.",
-    "พ.ย.",
-    "ธ.ค.",
-  ];
-  const monthLabel = monthLabels[month - 1];
-  if (!monthLabel || !Number.isFinite(year)) return isoDate;
-
-  return `${day} ${monthLabel} ${(year + 543).toString().slice(-2)}`;
+  const dayAndMonth = `${Number(match[3])} ${monthLabel}`;
+  return withYear ? `${dayAndMonth} ${Number(match[1]) + 543}` : dayAndMonth;
 }
 
 function formatDateRange(minDate: string | null, maxDate: string | null) {
   if (!minDate && !maxDate) return "ยังไม่มีข้อมูล";
-  if (minDate && maxDate && minDate === maxDate) return `${toThaiDate(minDate)} ถึง ${toThaiDate(maxDate)}`;
   if (!minDate) return toThaiDate(maxDate);
   if (!maxDate) return toThaiDate(minDate);
   return `${toThaiDate(minDate)} ถึง ${toThaiDate(maxDate)}`;
 }
 
-function ChartPanel({
-  title,
-  subtitle,
-  segments,
-}: {
-  title: string;
-  subtitle: string;
-  segments: DashboardSegment[];
-}) {
+function EmptyState({ children = "ยังไม่มีข้อมูลในช่วงวันที่นี้" }: { children?: ReactNode }) {
+  return <p className="rounded-lg bg-slate-100 px-4 py-8 text-center text-slate-700">{children}</p>;
+}
+
+function Panel({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="rounded-xl bg-white p-5 sm:p-6">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+        <h2 className="text-lg font-bold text-slate-900">{title}</h2>
+        {aside}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function SummaryBlock({ label, value, className }: { label: string; value: number; className: string }) {
+  return (
+    <div className={`rounded-xl p-5 sm:p-6 ${className}`}>
+      <dt className="text-lg font-semibold">{label}</dt>
+      <dd className="mt-1 flex items-baseline gap-2">
+        <span className="text-5xl font-bold">{value.toLocaleString("th-TH")}</span>
+        <span className="text-lg font-medium">ราย</span>
+      </dd>
+    </div>
+  );
+}
+
+function Swatch({ color }: { color: string }) {
+  return <span aria-hidden className="h-3 w-3 shrink-0 rounded-sm" style={{ backgroundColor: color }} />;
+}
+
+/** Labeled bars: every value is printed, so nobody has to match colors to a legend. */
+function SegmentPanel({ title, segments }: { title: string; segments: DashboardSegment[] }) {
   const total = segments.reduce((sum, item) => sum + item.value, 0);
-  const data = {
-    labels: segments.map((segment) => segment.label),
-    datasets: [
-      {
-        data: segments.map((segment) => segment.value),
-        backgroundColor: segments.map((segment) => segment.color),
-        borderWidth: 0,
-        hoverOffset: 4,
-      },
-    ],
-  };
+  const max = Math.max(...segments.map((item) => item.value), 1);
 
   return (
-    <section className="rounded-[28px] border border-sky-100/80 bg-white/90 p-6 shadow-[0_18px_55px_rgba(37,99,235,0.08)] backdrop-blur-sm">
-      <div className="mb-5 flex items-start justify-between gap-4">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.24em] text-sky-500">{title}</p>
-          <h2 className="mt-2 text-xl font-semibold text-slate-900">{subtitle}</h2>
-        </div>
-      </div>
+    <Panel title={title}>
+      {total === 0 ? (
+        <EmptyState />
+      ) : (
+        <ul className="space-y-4">
+          {segments.map((segment) => (
+            <li key={segment.label}>
+              <div className="flex items-baseline justify-between gap-3 text-slate-800">
+                <span className="font-medium">{segment.label}</span>
+                <span className="whitespace-nowrap">
+                  <strong className="font-bold text-slate-900">{segment.value.toLocaleString("th-TH")}</strong> ราย (
+                  {formatPercent(segment.value, total)})
+                </span>
+              </div>
+              <div aria-hidden className="mt-1.5 h-4 rounded-r bg-slate-100">
+                <div
+                  className="h-full rounded-r"
+                  style={{ width: `${(segment.value / max) * 100}%`, backgroundColor: segment.color }}
+                />
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  );
+}
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.9fr)]">
-        <div className="relative min-h-[260px]">
-          <Doughnut
-            data={data}
+function CaseTablePanel({ title, nameLabel, rows }: { title: string; nameLabel: string; rows: CaseRow[] }) {
+  const max = Math.max(...rows.map((row) => row.injured + row.deaths), 1);
+
+  return (
+    <Panel title={title}>
+      {rows.length === 0 ? (
+        <EmptyState />
+      ) : (
+        <table className="w-full text-left text-slate-800">
+          <thead className="text-sm text-slate-700">
+            <tr>
+              <th className="pb-2 font-semibold">{nameLabel}</th>
+              <th className="w-20 pb-2 text-right font-semibold">
+                <span className="inline-flex items-center gap-1.5">
+                  <Swatch color={INJURED_COLOR} />
+                  บาดเจ็บ
+                </span>
+              </th>
+              <th className="w-24 pb-2 text-right font-semibold">
+                <span className="inline-flex items-center gap-1.5">
+                  <Swatch color={DEATH_COLOR} />
+                  เสียชีวิต
+                </span>
+              </th>
+              <th className="w-14 pb-2 text-right font-semibold">รวม</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-200">
+            {rows.map((row) => (
+              <tr key={row.key}>
+                <td className="py-3 pr-2">
+                  <span className="font-medium">{row.name}</span>
+                  <div aria-hidden className="mt-1.5 flex h-3 gap-0.5">
+                    <div
+                      className="rounded-r-sm"
+                      style={{ width: `${(row.injured / max) * 100}%`, backgroundColor: INJURED_COLOR }}
+                    />
+                    {row.deaths > 0 ? (
+                      <div
+                        className="min-w-1 rounded-r-sm"
+                        style={{ width: `${(row.deaths / max) * 100}%`, backgroundColor: DEATH_COLOR }}
+                      />
+                    ) : null}
+                  </div>
+                </td>
+                <td className="py-3 text-right align-top tabular-nums">{row.injured.toLocaleString("th-TH")}</td>
+                <td className="py-3 text-right align-top tabular-nums">{row.deaths.toLocaleString("th-TH")}</td>
+                <td className="py-3 text-right align-top font-bold tabular-nums text-slate-900">
+                  {(row.injured + row.deaths).toLocaleString("th-TH")}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Panel>
+  );
+}
+
+function DailyPanel({ points }: { points: DashboardLinePoint[] }) {
+  const hasCases = points.some((point) => point.value > 0);
+
+  return (
+    <Panel title="จำนวนผู้ประสบเหตุรายวัน">
+      {!hasCases ? (
+        <EmptyState />
+      ) : (
+        <div className="h-64">
+          <Bar
+            role="img"
+            aria-label={`จำนวนผู้ประสบเหตุรายวัน: ${points
+              .map((point) => `${toThaiDate(point.label, false)} ${point.value} ราย`)
+              .join(", ")}`}
+            data={{
+              labels: points.map((point) => toThaiDate(point.label, false)),
+              datasets: [
+                {
+                  data: points.map((point) => point.value),
+                  backgroundColor: TOTAL_COLOR,
+                  borderRadius: 4,
+                  maxBarThickness: 32,
+                },
+              ],
+            }}
+            plugins={[columnValuePlugin]}
             options={{
               responsive: true,
               maintainAspectRatio: false,
-              cutout: "72%",
+              layout: { padding: { top: 22 } },
+              interaction: { mode: "index", intersect: false },
               plugins: {
-                legend: { display: false },
                 tooltip: {
-                  backgroundColor: "#111827",
-                  padding: 12,
-                  cornerRadius: 12,
+                  backgroundColor: "#0f172a",
+                  padding: 10,
+                  displayColors: false,
+                  titleFont: { family: thaiFont.style.fontFamily },
+                  bodyFont: { family: thaiFont.style.fontFamily, size: 14 },
+                  callbacks: { label: (context) => `${Number(context.parsed.y).toLocaleString("th-TH")} ราย` },
                 },
+              },
+              scales: {
+                x: {
+                  grid: { display: false },
+                  border: { color: "#94a3b8" },
+                  ticks: { color: "#334155", maxRotation: 0, font: { family: thaiFont.style.fontFamily, size: 12 } },
+                },
+                // Every column prints its value, so the axis would only repeat it.
+                y: { display: false, beginAtZero: true },
               },
             }}
           />
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-            <div className="text-center">
-              <div className="text-3xl font-semibold tracking-tight text-slate-900">{total}</div>
-              <div className="mt-1 text-xs uppercase tracking-[0.24em] text-slate-500">
-                เคสทั้งหมด
-              </div>
-            </div>
-          </div>
         </div>
-
-        <div className="space-y-3">
-          {segments.map((segment) => (
-            <div
-              key={segment.label}
-              className="flex items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-slate-50/70 px-4 py-3"
-            >
-              <div className="flex items-center gap-3">
-                <span className="h-3.5 w-3.5 rounded-full" style={{ backgroundColor: segment.color }} />
-                <span className="text-sm font-medium text-slate-800">{segment.label}</span>
-              </div>
-              <div className="text-right">
-                <div className="text-sm font-semibold text-slate-900">{segment.value}</div>
-                <div className="text-xs text-slate-500">{formatPercent(segment.value, total)}</div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function BarChartPanel({ rows }: { rows: DashboardBarRow[] }) {
-  const labels = rows.map((row) => row.district);
-  const chartHeight = Math.max(340, rows.length * 34 + 48);
-  const injuredCases = rows.map((row) => Math.max(row.cases - row.deaths, 0));
-  const data = {
-    labels,
-    datasets: [
-      {
-        label: "จำนวนเคส",
-        data: injuredCases,
-        backgroundColor: "#64748b",
-        borderRadius: 0,
-        borderSkipped: false,
-        stack: "cases",
-      },
-      {
-        label: "เสียชีวิต",
-        data: rows.map((row) => row.deaths),
-        backgroundColor: "#b91c1c",
-        borderRadius: 0,
-        borderSkipped: false,
-        stack: "cases",
-      },
-    ],
-  };
-
-  return (
-    <section className="rounded-[28px] border border-sky-100/80 bg-white/90 p-6 shadow-[0_18px_55px_rgba(37,99,235,0.08)] backdrop-blur-sm">
-      <div className="mb-5 flex items-start justify-between gap-4">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.24em] text-sky-500">Bar Chart</p>
-          <h2 className="mt-2 text-xl font-semibold text-slate-900">จำนวนเคสแยกตามพื้นที่ที่เกิดเหตุ</h2>
-        </div>
-      </div>
-
-      <div style={{ height: `${chartHeight}px` }}>
-        <Bar
-          data={data}
-          plugins={[barEndValuePlugin]}
-          options={{
-            responsive: true,
-            maintainAspectRatio: false,
-            indexAxis: "y",
-            plugins: {
-              legend: {
-                position: "top",
-                labels: {
-                  usePointStyle: true,
-                  boxWidth: 10,
-                  generateLabels(chart) {
-                    return ChartJS.defaults.plugins.legend.labels.generateLabels(chart).map((label, index) => ({
-                      ...label,
-                      text: index === 0 ? "บาดเจ็บ" : "เสียชีวิต",
-                    }));
-                  },
-                },
-              },
-              tooltip: {
-                backgroundColor: "#111827",
-                padding: 12,
-                cornerRadius: 12,
-                callbacks: {
-                  label(context) {
-                    const label = context.datasetIndex === 0 ? "บาดเจ็บ" : "เสียชีวิต";
-                    return `${label}: ${Number(context.parsed.x ?? 0).toLocaleString("th-TH")}`;
-                  },
-                },
-              },
-            },
-            scales: {
-              x: {
-                beginAtZero: true,
-                stacked: true,
-                grid: { color: "rgba(100, 116, 139, 0.16)" },
-              },
-              y: {
-                stacked: true,
-                grid: { display: false },
-              },
-            },
-          }}
-        />
-      </div>
-    </section>
-  );
-}
-
-function LineChartPanel({
-  points,
-  dateRangeLabel,
-}: {
-  points: DashboardLinePoint[];
-  dateRangeLabel: string;
-}) {
-  const data = {
-    labels: points.map((item) => toThaiDate(item.label)),
-    datasets: [
-      {
-        label: "จำนวนเคสรายวัน",
-        data: points.map((item) => item.value),
-        borderColor: "#b91c1c",
-        backgroundColor: "rgba(185, 28, 28, 0.10)",
-        pointBackgroundColor: "#7f1d1d",
-        pointBorderColor: "#ffffff",
-        pointHoverRadius: 6,
-        tension: 0.38,
-        fill: true,
-      },
-    ],
-  };
-
-  return (
-    <section className="rounded-[28px] border border-sky-100/80 bg-white/90 p-6 shadow-[0_18px_55px_rgba(37,99,235,0.08)] backdrop-blur-sm">
-      <div className="mb-5 flex items-start justify-between gap-4">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.24em] text-sky-500">Line Chart</p>
-          <h2 className="mt-2 text-xl font-semibold text-slate-900">จำนวนเคสรายวัน</h2>
-        </div>
-        <div className="rounded-full border border-sky-100 bg-sky-50 px-3 py-1 text-xs font-medium text-sky-700">
-          {dateRangeLabel}
-        </div>
-      </div>
-
-      <div className="h-[340px]">
-        <Line
-          data={data}
-          options={{
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: {
-              legend: {
-                display: false,
-              },
-              tooltip: {
-                backgroundColor: "#111827",
-                padding: 12,
-                cornerRadius: 12,
-              },
-            },
-            scales: {
-              x: {
-                grid: { color: "rgba(100, 116, 139, 0.16)" },
-              },
-              y: {
-                beginAtZero: true,
-                grid: { color: "rgba(100, 116, 139, 0.16)" },
-              },
-            },
-          }}
-        />
-      </div>
-    </section>
-  );
-}
-
-function HospitalTotalsTable({ rows }: { rows: DashboardHospitalTotalRow[] }) {
-  return (
-    <section className="rounded-[28px] border border-sky-100/80 bg-white/90 p-6 shadow-[0_18px_55px_rgba(37,99,235,0.08)] backdrop-blur-sm">
-      <div className="mb-5 flex items-start justify-between gap-4">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.24em] text-sky-500">Hospital Totals</p>
-          <h2 className="mt-2 text-xl font-semibold text-slate-900">จำนวนผู้ป่วยสะสมรายโรงพยาบาล</h2>
-        </div>
-      </div>
-
-      <div className="overflow-x-auto border border-sky-100 bg-white">
-        <table className="min-w-[720px] divide-y divide-sky-100 text-[12px]">
-          <thead className="bg-sky-50/70 text-slate-600">
-            <tr>
-              <th className="w-16 px-3 py-3 text-left font-semibold">ลำดับ</th>
-              <th className="w-28 px-3 py-3 text-left font-semibold">รหัส รพ.</th>
-              <th className="px-3 py-3 text-left font-semibold">ชื่อโรงพยาบาล</th>
-              <th className="w-28 px-3 py-3 text-right font-semibold">บาดเจ็บ</th>
-              <th className="w-28 px-3 py-3 text-right font-semibold">เสียชีวิต</th>
-              <th className="w-28 px-3 py-3 text-right font-semibold">รวม</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {rows.length === 0 ? (
-              <tr>
-                <td colSpan={6} className="px-3 py-6 text-center text-slate-500">
-                  ยังไม่มีข้อมูลโรงพยาบาล
-                </td>
-              </tr>
-            ) : (
-              rows.map((row, index) => (
-                <tr key={row.hoscode} className="text-slate-700">
-                  <td className="px-3 py-3">{index + 1}</td>
-                  <td className="whitespace-nowrap px-3 py-3">{row.hoscode}</td>
-                  <td className="px-3 py-3">{row.hosname}</td>
-                  <td className="whitespace-nowrap px-3 py-3 text-right">
-                    {row.injuredPatients.toLocaleString("th-TH")}
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-3 text-right">
-                    {row.deathPatients.toLocaleString("th-TH")}
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-3 text-right">
-                    {row.totalPatients.toLocaleString("th-TH")}
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
-    </section>
+      )}
+    </Panel>
   );
 }
 
 export default function DashboardHome({ initialData }: DashboardHomeProps) {
   const [isLastSyncOpen, setIsLastSyncOpen] = useState(false);
   const [viewCount, setViewCount] = useState(initialData.viewCount);
-  const dateRangeLabel = formatDateRange(initialData.minVisitDate, initialData.maxVisitDate);
   const deathCount = initialData.deathCases;
   const injuredCount = Math.max(initialData.totalCases - deathCount, 0);
 
@@ -565,102 +382,98 @@ export default function DashboardHome({ initialData }: DashboardHomeProps) {
   }, []);
 
   return (
-    <main className="min-h-screen px-4 py-6 sm:px-6 lg:px-10">
-      <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
-        <header className="rounded-[30px] border border-sky-100/80 bg-white/80 px-5 py-4 shadow-[0_18px_55px_rgba(37,99,235,0.06)] backdrop-blur-sm sm:px-7">
-          <div className="flex flex-col gap-4">
-            <div className="flex items-center justify-between gap-4">
-              <div className="flex min-w-0 items-center gap-3">
-                <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-sky-100 bg-white shadow-sm">
-                  <Image src="/logo.png" alt="สำนักงานสาธารณสุขจังหวัดพิษณุโลก" width={40} height={40} className="h-10 w-10 object-contain" />
-                </div>
-                <p className="min-w-0 text-sm font-semibold tracking-[0.08em] text-sky-500">
-                  สำนักงานสาธารณสุขจังหวัดพิษณุโลก
-                </p>
-              </div>
+    <main className={`${thaiFont.className} min-h-screen bg-[#e8f0fa] text-base text-slate-800`}>
+      <header className="bg-[#0f4a96] text-white">
+        <div className="mx-auto flex w-full max-w-7xl flex-col gap-5 px-4 py-5 sm:px-6 lg:px-8">
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
+            <div className="flex items-center gap-3">
+              <Image src="/logo.png" alt="" width={48} height={48} className="h-12 w-12 rounded-full bg-white" />
+              <p className="font-semibold">สำนักงานสาธารณสุขจังหวัดพิษณุโลก</p>
+            </div>
 
-              <span className="whitespace-nowrap text-sm font-medium text-slate-500">
-                เข้าใช้งาน {viewCount.toLocaleString("th-TH")} ครั้ง
+            <nav className="-mx-1 flex flex-wrap items-center gap-1 font-semibold">
+              <span aria-current="page" className="rounded-lg bg-white px-4 py-2 text-[#0f4a96]">
+                Dashboard
               </span>
-            </div>
-
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-              <div>
-                <h1 className="text-sm font-semibold tracking-tight text-slate-950 sm:text-lg">
-                  ข้อมูลผู้ได้รับบาดเจ็บและเสียชีวิตจากอุบัติเหตุทางถนนในช่วงเทศกาลปีใหม่ 2570 จังหวัดพิษณุโลก
-                </h1>
-                <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
-                  ตั้งแต่วันที่ <span className="font-semibold text-slate-900">{dateRangeLabel}</span>
-                </p>
-              </div>
-
-              <nav className="flex items-center gap-2 text-sm font-medium">
-                <span className="rounded-full bg-sky-600 px-4 py-2 text-white shadow-sm">
-                  Dashboard
-                </span>
-                <Link
-                  href="/patient"
-                  className="rounded-full px-4 py-2 text-slate-600 transition hover:bg-slate-100 hover:text-slate-950"
-                >
-                  Patient
-                </Link>
-                <button
-                  type="button"
-                  className="inline-flex items-center gap-2 rounded-full px-4 py-2 text-slate-600 transition hover:bg-slate-100 hover:text-slate-950"
-                  onClick={() => setIsLastSyncOpen(true)}
-                >
-                  <Clock3 className="h-4 w-4" />
-                  Sync
-                </button>
-              </nav>
-            </div>
+              <Link
+                href="/patient"
+                className={`rounded-lg px-4 py-2 transition-colors hover:bg-white/15 focus-visible:outline-white ${FOCUS_RING}`}
+              >
+                Patient
+              </Link>
+              <button
+                type="button"
+                className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 transition-colors hover:bg-white/15 focus-visible:outline-white ${FOCUS_RING}`}
+                onClick={() => setIsLastSyncOpen(true)}
+              >
+                <Clock3 aria-hidden className="h-4 w-4" />
+                Sync
+              </button>
+              <Link
+                href="/manual"
+                className={`rounded-lg px-4 py-2 transition-colors hover:bg-white/15 focus-visible:outline-white ${FOCUS_RING}`}
+              >
+                คู่มือ
+              </Link>
+            </nav>
           </div>
-        </header>
 
-        <section className="grid gap-4 md:grid-cols-3">
-          <SummaryCard
+          <div>
+            <h1 className="max-w-4xl text-balance text-xl font-bold leading-snug sm:text-2xl">
+              ข้อมูลผู้ได้รับบาดเจ็บและเสียชีวิตจากอุบัติเหตุทางถนนในช่วงเทศกาลปีใหม่ 2570 จังหวัดพิษณุโลก
+            </h1>
+            <p className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-blue-100">
+              <span>{formatDateRange(initialData.minVisitDate, initialData.maxVisitDate)}</span>
+              <span>เข้าใช้งาน {viewCount.toLocaleString("th-TH")} ครั้ง</span>
+            </p>
+          </div>
+        </div>
+      </header>
+
+      <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 px-4 py-5 sm:px-6 lg:px-8">
+        <dl className="grid grid-cols-2 gap-4 lg:grid-cols-[2fr_1fr_1fr]">
+          <SummaryBlock
             label="ทั้งหมด"
             value={initialData.totalCases}
-            icon={<Users className="h-6 w-6" />}
-            className="border-sky-200/80 bg-gradient-to-br from-sky-50 via-white to-cyan-50"
-            iconClassName="border-sky-200 bg-white text-sky-600"
+            className="col-span-2 bg-[#1b64be] text-white lg:col-span-1"
           />
-          <SummaryCard
-            label="บาดเจ็บ"
-            value={injuredCount}
-            icon={<Activity className="h-6 w-6" />}
-            className="border-amber-200/80 bg-gradient-to-br from-amber-50 via-white to-orange-50"
-            iconClassName="border-amber-200 bg-white text-amber-600"
-          />
-          <SummaryCard
-            label="เสียชีวิต"
-            value={deathCount}
-            icon={<Skull className="h-6 w-6" />}
-            className="border-rose-200/80 bg-gradient-to-br from-rose-50 via-white to-red-50"
-            iconClassName="border-rose-200 bg-white text-rose-700"
-          />
-        </section>
+          <SummaryBlock label="บาดเจ็บ" value={injuredCount} className="bg-[#f2a600] text-slate-950" />
+          <SummaryBlock label="เสียชีวิต" value={deathCount} className="bg-[#c92a2a] text-white" />
+        </dl>
 
-        <section className="grid gap-6 xl:grid-cols-2">
-          <BarChartPanel rows={initialData.districtRows} />
-          <ChartPanel title="Pie Chart" subtitle="การดื่มสุรา" segments={initialData.alcoholSegments} />
-        </section>
+        <DailyPanel points={initialData.dailyCases} />
 
-        <section className="grid gap-6 xl:grid-cols-2">
-          <ChartPanel title="Pie Chart" subtitle="ประเภทรถ" segments={initialData.vehicleSegments} />
-          <ChartPanel
-            title="Summary Chart"
-            subtitle="สถานะผู้ป่วย"
-            segments={initialData.statusSegments}
-          />
-        </section>
-
-        <section className="grid gap-6">
-          <LineChartPanel points={initialData.dailyCases} dateRangeLabel={dateRangeLabel} />
-          <HospitalTotalsTable rows={initialData.hospitalTotals} />
-        </section>
-
+        <div className="grid items-start gap-4 lg:grid-cols-[3fr_2fr]">
+          <div className="grid gap-4">
+            <CaseTablePanel
+              title="แยกตามอำเภอที่เกิดเหตุ"
+              nameLabel="อำเภอ"
+              rows={initialData.districtRows.map((row) => ({
+                key: row.district,
+                name: row.district,
+                injured: Math.max(row.cases - row.deaths, 0),
+                deaths: row.deaths,
+              }))}
+            />
+            <CaseTablePanel
+              title="แยกตามโรงพยาบาลที่รักษา"
+              nameLabel="โรงพยาบาล"
+              rows={initialData.hospitalTotals.map((row) => ({
+                key: row.hoscode,
+                name: row.hosname,
+                injured: row.injuredPatients,
+                deaths: row.deathPatients,
+              }))}
+            />
+          </div>
+          <div className="grid gap-4">
+            <SegmentPanel title="สถานะผู้ป่วย" segments={initialData.statusSegments} />
+            <SegmentPanel title="การดื่มสุรา" segments={initialData.alcoholSegments} />
+            <SegmentPanel title="ประเภทรถ" segments={initialData.vehicleSegments} />
+          </div>
+        </div>
       </div>
+
       {isLastSyncOpen ? (
         <LastSyncDialog rows={initialData.lastSyncRows} onClose={() => setIsLastSyncOpen(false)} />
       ) : null}

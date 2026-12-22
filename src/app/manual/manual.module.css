@@ -1,0 +1,123 @@
+.content {
+  overflow-wrap: break-word;
+}
+
+.content h2 {
+  margin: 3rem 0 0.75rem;
+  padding-top: 2rem;
+  border-top: 1px solid #cbd5e1;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.4;
+  color: #0f4a96;
+  scroll-margin-top: 1rem;
+}
+
+.content h3 {
+  margin: 2rem 0 0.5rem;
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.content :is(p, ul, ol) {
+  margin: 0.75rem 0;
+  max-width: 72ch;
+}
+
+.content :is(ul, ol) {
+  padding-left: 1.5rem;
+}
+
+.content ul {
+  list-style: disc;
+}
+
+.content ol {
+  list-style: decimal;
+}
+
+.content li {
+  margin: 0.4rem 0;
+}
+
+.content li::marker {
+  color: #1b64be;
+  font-weight: 700;
+}
+
+.content strong {
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.content a {
+  color: #1b64be;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.content blockquote {
+  margin: 1.25rem 0;
+  max-width: 72ch;
+  border-radius: 0.5rem;
+  background: #fff1cc;
+  padding: 0.25rem 1rem;
+  color: #0f172a;
+}
+
+.content code {
+  border-radius: 0.25rem;
+  background: #e8f0fa;
+  padding: 0.1rem 0.35rem;
+  font-family: Consolas, Menlo, monospace;
+  font-size: 0.9em;
+  color: #0f172a;
+}
+
+.content pre {
+  margin: 1rem 0;
+  max-height: 32rem;
+  overflow: auto;
+  border-radius: 0.5rem;
+  background: #0b2545;
+  padding: 1rem;
+  line-height: 1.65;
+}
+
+.content pre code {
+  background: none;
+  padding: 0;
+  font-size: 0.875rem;
+  color: #fff;
+}
+
+.content pre:focus-visible {
+  outline: 2px solid #1b64be;
+  outline-offset: 2px;
+}
+
+.tableWrap {
+  margin: 1rem 0;
+  overflow-x: auto;
+}
+
+.content table {
+  width: 100%;
+  min-width: 36rem;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.content th {
+  background: #1b64be;
+  padding: 0.6rem 0.75rem;
+  font-weight: 600;
+  color: #fff;
+}
+
+.content td {
+  border-bottom: 1px solid #cbd5e1;
+  padding: 0.6rem 0.75rem;
+  vertical-align: top;
+}

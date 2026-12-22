@@ -81,27 +81,18 @@ type HospitalTotalRow = {
 };
 
 const STATUS_COLORS: Record<string, string> = {
-  กลับบ้าน: "#475569",
-  รับไว้รักษา: "#2563eb",
-  เสียชีวิต: "#b91c1c",
-  ไม่ระบุ: "#94a3b8",
+  กลับบ้าน: "#00b894",
+  รับไว้รักษา: "#6a4ce2",
+  ส่งต่อ: "#f47230",
+  เสียชีวิต: "#c92a2a",
 };
 
 const ALCOHOL_COLORS: Record<string, string> = {
-  ไม่ดื่ม: "#334155",
-  ดื่ม: "#b45309",
-  ไม่ระบุ: "#94a3b8",
+  ไม่ดื่ม: "#00b894",
+  ดื่ม: "#f47230",
 };
 
-const VEHICLE_PALETTE = [
-  "#1e3a8a",
-  "#475569",
-  "#0f766e",
-  "#64748b",
-  "#0284c7",
-  "#cbd5e1",
-];
-
+const VEHICLE_COLOR = "#6a4ce2";
 const OTHER_COLOR = "#94a3b8";
 const DASHBOARD_MIN_VISIT_DATE = "2026-12-22";
 const DASHBOARD_MAX_VISIT_DATE = "2027-01-10";
@@ -114,11 +105,12 @@ function normalizeLabel(value: string | null | undefined) {
   return text || UNKNOWN_STATUS_LABEL;
 }
 
-function makeSegment(row: LabelCountRow, index: number, palette: string[]) {
+function makeSegment(row: LabelCountRow, colors: Record<string, string>, fallback = OTHER_COLOR) {
+  const label = normalizeLabel(row.label);
   return {
-    label: normalizeLabel(row.label),
+    label,
     value: Number(row.value) || 0,
-    color: palette[index] ?? OTHER_COLOR,
+    color: label === UNKNOWN_STATUS_LABEL ? OTHER_COLOR : (colors[label] ?? fallback),
   };
 }
 
@@ -328,18 +320,12 @@ export async function loadDashboardSummary(): Promise<DashboardSummary> {
     }));
   }
 
-  const statusSegments = statusResult.rows.map((row, index) => ({
-    ...makeSegment(row, index, Object.values(STATUS_COLORS)),
-    color: STATUS_COLORS[normalizeLabel(row.label)] ?? Object.values(STATUS_COLORS)[index] ?? OTHER_COLOR,
-  }));
+  const statusSegments = statusResult.rows.map((row) => makeSegment(row, STATUS_COLORS));
 
-  const alcoholSegments = alcoholResult.rows.map((row, index) => ({
-    ...makeSegment(row, index, Object.values(ALCOHOL_COLORS)),
-    color: ALCOHOL_COLORS[normalizeLabel(row.label)] ?? Object.values(ALCOHOL_COLORS)[index] ?? OTHER_COLOR,
-  }));
+  const alcoholSegments = alcoholResult.rows.map((row) => makeSegment(row, ALCOHOL_COLORS));
 
   const vehicleSegments = withOtherBucket(
-    vehicleResult.rows.map((row, index) => makeSegment(row, index, VEHICLE_PALETTE)),
+    vehicleResult.rows.map((row) => makeSegment(row, {}, VEHICLE_COLOR)),
     5,
     (row) => row.value,
     (value) => ({
