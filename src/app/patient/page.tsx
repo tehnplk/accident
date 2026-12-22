@@ -5,6 +5,7 @@ import {
   type PatientGridInitialData,
   type PatientRow,
 } from "@/components/patient-data-grid";
+import { redirect } from "next/navigation";
 import { dbQuery } from "@/lib/db";
 import {
   createPatientApiToken,
@@ -256,6 +257,7 @@ async function loadInitialData(filters: FilterState): Promise<PatientGridInitial
     filters,
     authToken: createPatientApiToken(),
     canExportXlsx: false,
+    canManageUsers: false,
     hospitalChoices: hospitalResult.rows,
     areaOptions: areaResult.rows.map((row) => row.area),
     userProfile: null,
@@ -268,6 +270,7 @@ export default async function PatientPage(props: PatientPageProps) {
   const initialFilters = parseInitialFilters(resolvedSearchParams);
 
   const session = await auth();
+  if (session?.user?.status !== "approved") redirect("/login");
   const profile = parseProfileFromSession(session);
   const canExportXlsx = extractProfileOrganizationHcodes(profile).length > 0;
   if (profile) {
@@ -300,6 +303,7 @@ export default async function PatientPage(props: PatientPageProps) {
 
   const initialData = await loadInitialData(initialFilters);
   initialData.canExportXlsx = canExportXlsx;
+  initialData.canManageUsers = session.user.isSuper ?? false;
   initialData.userProfile = profile ?? null;
   initialData.userName = session?.user?.name ?? null;
 

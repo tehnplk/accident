@@ -41,6 +41,11 @@ body {
   min-height: 100%;
 }
 
+/* Hides the page scrollbar behind a fullscreen modal. */
+html:has([data-fullscreen-modal]) {
+  overflow: hidden;
+}
+
 * {
   box-sizing: border-box;
 }

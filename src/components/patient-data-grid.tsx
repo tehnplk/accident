@@ -4,7 +4,7 @@ import Link from "next/link";
 import { createPortal } from "react-dom";
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ArrowDownUp, Briefcase, Building2, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Clock3, FileText, LogOut, MapPin, Pencil, Plus, Save, Trash2, User, X } from "lucide-react";
+import { ArrowDownUp, Briefcase, Building2, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Clock3, FileText, LogOut, MapPin, Pencil, Plus, Save, Trash2, User, X } from "lucide-react";
 import { useSession, signOut } from "next-auth/react";
 import Swal from "sweetalert2";
 
@@ -24,14 +24,25 @@ function toText(value: unknown) {
   return typeof value === "string" ? value.trim() : "";
 }
 
+function ModalCloseButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      className="inline-flex h-11 shrink-0 items-center gap-2 border border-sky-200 bg-white px-4 text-[14px] font-medium text-sky-700 hover:bg-sky-100"
+      onClick={onClick}
+    >
+      <X size={20} />
+      ปิด
+    </button>
+  );
+}
+
 function ProfileModal({ profile, displayName, onClose }: {
   profile: Record<string, unknown> | null;
   displayName: string;
   onClose: () => void;
 }) {
   const orgs = parseOrganization(profile?.organization);
-  const providerId = profile?.provider_id;
-  const isUserPass = profile?.login_type === "user-pass";
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) { if (e.key === "Escape") onClose(); }
@@ -56,13 +67,7 @@ function ProfileModal({ profile, displayName, onClose }: {
           <div className="flex h-16 w-16 items-center justify-center rounded-full bg-sky-100 text-sky-600 ring-4 ring-white shadow">
             <User size={30} />
           </div>
-          <p className="text-center text-[1rem] font-semibold text-slate-800">{displayName}</p>
-          {Boolean(providerId) ? (
-            <p className="text-[11px] text-slate-400">Provider ID: {String(providerId)}</p>
-          ) : isUserPass ? (
-            <p className="text-[11px] text-slate-400">User/Pass</p>
-          ) : null}
-        </div>
+          <p className="text-center text-[1rem] font-semibold text-slate-800">{displayName}</p>        </div>
 
         {/* Body */}
         <div className="divide-y divide-slate-100 border-t border-slate-100 px-6 pb-6">
@@ -104,8 +109,6 @@ function UserMenu({ profile, userName }: { profile: Record<string, unknown> | nu
   const [open, setOpen] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  const providerId = profile?.provider_id ?? null;
-  const isUserPass = profile?.login_type === "user-pass";
 
   const displayName =
     [profile?.title_th, profile?.firstname_th, profile?.lastname_th].map(toText).filter(Boolean).join("") ||
@@ -138,13 +141,7 @@ function UserMenu({ profile, userName }: { profile: Record<string, unknown> | nu
         {open && (
           <div className="absolute right-0 z-50 mt-1 w-48 rounded-lg border border-slate-200 bg-white py-1 shadow-lg">
             <div className="border-b border-slate-100 px-4 py-2">
-              <p className="truncate text-[11px] font-semibold text-slate-800">{displayName}</p>
-              {Boolean(providerId) ? (
-                <p className="truncate text-[10px] text-slate-400">{String(providerId)}</p>
-              ) : isUserPass ? (
-                <p className="truncate text-[10px] text-slate-400">User/Pass</p>
-              ) : null}
-            </div>
+              <p className="truncate text-[11px] font-semibold text-slate-800">{displayName}</p>            </div>
             <button
               onClick={() => { setOpen(false); setShowProfile(true); }}
               className="flex w-full items-center gap-2 px-4 py-2 text-[12px] text-slate-600 hover:bg-slate-50"
@@ -634,6 +631,7 @@ export type PatientGridInitialData = {
   filters: FilterState;
   authToken: string;
   canExportXlsx: boolean;
+  canManageUsers: boolean;
   hospitalChoices: HospitalOption[];
   areaOptions: string[];
   userProfile: Record<string, unknown> | null;
@@ -2862,7 +2860,7 @@ export function PatientDataGrid({ initialData }: PatientDataGridProps) {
             >
               กลับ Dashboard
             </Link>
-            {isSuperUser ? (
+            {initialData.canManageUsers ? (
               <Link
                 href="/users"
                 className="inline-flex items-center rounded-full border border-sky-200 bg-sky-50 px-4 py-2 text-[12px] font-medium text-sky-700 transition hover:border-sky-300 hover:bg-sky-100 hover:text-sky-900"
@@ -3143,16 +3141,10 @@ export function PatientDataGrid({ initialData }: PatientDataGridProps) {
       </div>
 
       {isCreateModalOpen ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/35 px-4 py-5 backdrop-blur-[2px]"
-          role="presentation"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) cancelCreate();
-          }}
-        >
+        <div className="fixed inset-0 z-50" data-fullscreen-modal>
           <div
             key={`${createModalMode}-${editingPatientId ?? "new"}`}
-            className="flex max-h-[calc(100vh-2.5rem)] w-full max-w-6xl flex-col overflow-hidden border border-sky-200 bg-white shadow-[0_30px_90px_rgba(15,23,42,0.18)]"
+            className="flex h-full w-full flex-col bg-white"
             role="dialog"
             aria-modal="true"
             aria-labelledby="patient-create-title"
@@ -3169,19 +3161,12 @@ export function PatientDataGrid({ initialData }: PatientDataGridProps) {
                       : "กรอกข้อมูลผู้ป่วย (บังคับ: รพ., CID / Passport, ชื่อผู้ป่วย, เพศ, อายุ, Triage, อาการสำคัญ)"}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  className="inline-flex h-9 w-9 items-center justify-center border border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100"
-                  onClick={cancelCreate}
-                  aria-label="Close create modal"
-                >
-                  <X size={16} />
-                </button>
+                <ModalCloseButton onClick={cancelCreate} />
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto px-5 py-5">
-              <div className="space-y-5">
+            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
+              <div className="mx-auto w-full max-w-[1600px] space-y-5">
                 <div className="grid items-start gap-3 sm:grid-cols-[minmax(0,1fr)_180px]">
                   <label ref={hospitalSuggestRef} className="relative grid min-w-0 text-[12px] text-slate-700">
                     <input
@@ -3442,8 +3427,8 @@ export function PatientDataGrid({ initialData }: PatientDataGridProps) {
                       <label className="grid min-w-0 gap-2 text-[12px] text-slate-700 sm:col-span-2 lg:col-span-6">
                         <span>อาการสำคัญ(CC) และ ประวัติการเจ็บป่วย(PI) <span className="text-rose-600">*</span></span>
                         <textarea
-                          rows={1}
-                          className="min-h-[40px] w-full min-w-0 border border-sky-200 bg-white px-3 py-2 text-[12px] leading-5 text-slate-900 outline-none transition focus:border-sky-400 focus:ring-2 focus:ring-sky-100"
+                          rows={3}
+                          className="w-full min-w-0 border border-sky-200 bg-white px-3 py-2 text-[12px] leading-5 text-slate-900 outline-none transition focus:border-sky-400 focus:ring-2 focus:ring-sky-100"
                           placeholder="บันทึก อาการสำคัญ (CC) และ ประวัติการเจ็บป่วย (PI)"
                           autoComplete="off"
                           value={createDraft.cc}
@@ -3689,11 +3674,11 @@ export function PatientDataGrid({ initialData }: PatientDataGridProps) {
                 </button>
                 <button
                   type="button"
-                  className="inline-flex h-11 items-center justify-center gap-2 border border-sky-400 bg-sky-600 px-4 text-[12px] font-medium text-white hover:bg-sky-700 disabled:opacity-60"
+                  className="inline-flex h-11 items-center justify-center gap-2 border border-green-700 bg-green-700 px-4 text-[12px] font-medium text-white hover:bg-green-800 disabled:opacity-60"
                   onClick={() => void saveCreate()}
                   disabled={createSaving || rejectingPatient}
                 >
-                  <Save size={16} />
+                  <Check size={16} />
                   {createSaving
                     ? "Saving..."
                     : createModalMode === "edit"
@@ -3772,15 +3757,9 @@ export function PatientDataGrid({ initialData }: PatientDataGridProps) {
       ) : null}
 
       {isModalOpen && selectedRow ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/35 px-4 py-6 backdrop-blur-[2px]"
-          role="presentation"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) cancelEdit();
-          }}
-        >
+        <div className="fixed inset-0 z-50" data-fullscreen-modal>
           <div
-            className="w-full max-w-4xl border border-sky-200 bg-white shadow-[0_30px_90px_rgba(15,23,42,0.18)]"
+            className="flex h-full w-full flex-col bg-white"
             role="dialog"
             aria-modal="true"
             aria-labelledby="patient-edit-title"
@@ -3795,14 +3774,7 @@ export function PatientDataGrid({ initialData }: PatientDataGridProps) {
                     กรอกจังหวัด อำเภอ ตำบล หมู่ที่ ถนน และรายละเอียดจุดเกิดเหตุ
                   </p>
                 </div>
-                <button
-                  type="button"
-                  className="inline-flex h-9 w-9 items-center justify-center border border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100"
-                  onClick={cancelEdit}
-                  aria-label="Close modal"
-                >
-                  <X size={16} />
-                </button>
+                <ModalCloseButton onClick={cancelEdit} />
               </div>
               <div className="mt-4 grid gap-2 text-[12px] text-slate-600 sm:grid-cols-2 lg:grid-cols-5">
                 <div className="rounded-none border border-sky-100 bg-sky-50/60 px-3 py-2">
@@ -3824,8 +3796,8 @@ export function PatientDataGrid({ initialData }: PatientDataGridProps) {
               </div>
             </div>
 
-            <div className="px-6 py-6">
-              <div className="grid gap-4 sm:grid-cols-2">
+            <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6">
+              <div className="mx-auto grid w-full max-w-[1600px] gap-4 sm:grid-cols-2">
                 <label className="grid gap-2 text-[12px] text-slate-700">
                   <span>จังหวัด</span>
                   <input
@@ -3941,11 +3913,11 @@ export function PatientDataGrid({ initialData }: PatientDataGridProps) {
               </button>
               <button
                 type="button"
-                className="inline-flex h-11 items-center justify-center gap-2 border border-sky-400 bg-sky-600 px-4 text-[12px] font-medium text-white hover:bg-sky-700 disabled:opacity-60"
+                className="inline-flex h-11 items-center justify-center gap-2 border border-green-700 bg-green-700 px-4 text-[12px] font-medium text-white hover:bg-green-800 disabled:opacity-60"
                 onClick={() => void saveEdit()}
                 disabled={saving}
               >
-                <Save size={16} />
+                <Check size={16} />
                 {saving ? "Saving..." : "บันทึกสถานที่"}
               </button>
             </div>
@@ -4071,15 +4043,9 @@ export function PatientDataGrid({ initialData }: PatientDataGridProps) {
       ) : null}
 
       {isDetailModalOpen && selectedDetailRow ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/35 px-4 py-5 backdrop-blur-[2px]"
-          role="presentation"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) closeDetailModal();
-          }}
-        >
+        <div className="fixed inset-0 z-50" data-fullscreen-modal>
           <div
-            className="flex max-h-[calc(100vh-2.5rem)] w-full max-w-5xl flex-col overflow-hidden border border-sky-200 bg-white shadow-[0_30px_90px_rgba(15,23,42,0.18)]"
+            className="flex h-full w-full flex-col bg-white"
             role="dialog"
             aria-modal="true"
             aria-labelledby="patient-detail-title"
@@ -4091,14 +4057,7 @@ export function PatientDataGrid({ initialData }: PatientDataGridProps) {
                     {`เพิ่มเติม (${selectedDetailRow.id})`}
                   </h2>
                 </div>
-                <button
-                  type="button"
-                  className="inline-flex h-9 w-9 items-center justify-center border border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100"
-                  onClick={closeDetailModal}
-                  aria-label="Close additional modal"
-                >
-                  <X size={16} />
-                </button>
+                <ModalCloseButton onClick={closeDetailModal} />
               </div>
               <div className="mt-3 grid gap-2 text-[12px] text-slate-600 sm:grid-cols-2">
                 <div className="rounded-none border border-sky-100 bg-sky-50/60 px-2.5 py-2">
@@ -4121,7 +4080,7 @@ export function PatientDataGrid({ initialData }: PatientDataGridProps) {
             </div>
 
             <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 sm:px-5">
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="mx-auto grid w-full max-w-[1600px] gap-3 sm:grid-cols-2">
                 {(() => {
                   const group = ACD_GROUPS.find((item) => item.name === "acd_type");
                   if (!group) return null;
@@ -4426,11 +4385,11 @@ export function PatientDataGrid({ initialData }: PatientDataGridProps) {
               </button>
               <button
                 type="button"
-                className="inline-flex h-11 items-center justify-center gap-2 border border-sky-400 bg-sky-600 px-4 text-[12px] font-medium text-white hover:bg-sky-700 disabled:opacity-60"
+                className="inline-flex h-11 items-center justify-center gap-2 border border-green-700 bg-green-700 px-4 text-[12px] font-medium text-white hover:bg-green-800 disabled:opacity-60"
                 onClick={() => void saveDetail()}
                 disabled={detailLoading || detailSaving}
               >
-                <Pencil size={16} />
+                <Check size={16} />
                 {detailSaving ? "Saving..." : "บันทึกเพิ่มเติม"}
               </button>
             </div>
