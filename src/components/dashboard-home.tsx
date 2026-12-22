@@ -410,6 +410,13 @@ export default function DashboardHome({ initialData }: DashboardHomeProps) {
                 Sync
               </button>
               <Link
+                href="/users"
+                prefetch={false}
+                className={`rounded-lg px-4 py-2 transition-colors hover:bg-white/15 focus-visible:outline-white ${FOCUS_RING}`}
+              >
+                Users
+              </Link>
+              <Link
                 href="/manual"
                 className={`rounded-lg px-4 py-2 transition-colors hover:bg-white/15 focus-visible:outline-white ${FOCUS_RING}`}
               >
