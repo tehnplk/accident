@@ -1072,6 +1072,18 @@ function VisitDateTimePickerModal({
   );
 }
 
+function showToast(icon: "success" | "error", title: string) {
+  void Swal.fire({
+    toast: true,
+    position: "top-end",
+    icon,
+    title,
+    showConfirmButton: false,
+    timer: icon === "error" ? 6000 : 3000,
+    timerProgressBar: true,
+  });
+}
+
 async function fetchThaiAddressOptions(query: string, signal?: AbortSignal) {
   const response = await fetch(`/api/thai-address?${query}`, { signal });
   const payload = (await response.json().catch(() => ({}))) as {
@@ -2690,9 +2702,12 @@ export function PatientDataGrid({ initialData }: PatientDataGridProps) {
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.message ?? "Failed to save location");
       cancelEdit();
+      showToast("success", "บันทึกสถานที่เกิดเหตุแล้ว");
       void refreshRows();
     } catch (updateError) {
-      setError(updateError instanceof Error ? updateError.message : "Save failed");
+      const message = updateError instanceof Error ? updateError.message : "Save failed";
+      setError(message);
+      showToast("error", `บันทึกไม่สำเร็จ: ${message}`);
     } finally {
       setSaving(false);
     }
@@ -2793,10 +2808,13 @@ export function PatientDataGrid({ initialData }: PatientDataGridProps) {
       }
 
       cancelCreate();
+      showToast("success", createModalMode === "edit" ? "บันทึกการแก้ไขแล้ว" : "เพิ่มผู้ป่วยแล้ว");
       updateFilter({ page: 1 });
       void refreshRows();
     } catch (err) {
-      setCreateError(err instanceof Error ? err.message : "Create patient failed");
+      const message = err instanceof Error ? err.message : "Create patient failed";
+      setCreateError(message);
+      showToast("error", `บันทึกไม่สำเร็จ: ${message}`);
     } finally {
       setCreateSaving(false);
     }
@@ -2838,9 +2856,12 @@ export function PatientDataGrid({ initialData }: PatientDataGridProps) {
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.message ?? "Failed to save patient detail");
       closeDetailModal();
+      showToast("success", "บันทึกข้อมูลเพิ่มเติมแล้ว");
       void refreshRows();
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : "Save detail failed");
+      const message = saveError instanceof Error ? saveError.message : "Save detail failed";
+      setError(message);
+      showToast("error", `บันทึกไม่สำเร็จ: ${message}`);
     } finally {
       setDetailSaving(false);
     }
