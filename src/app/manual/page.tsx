@@ -9,7 +9,7 @@ import styles from "./manual.module.css";
 export const dynamic = "force-static";
 
 export const metadata: Metadata = {
-  title: "คู่มือส่งข้อมูลอุบัติเหตุ",
+  title: "คู่มือส่งข้อมูลอุบัติเหตุทางถนน 7 วันอันตราย เทศกาลปีใหม่ 2570",
   description: "Endpoint, ตัวอย่าง payload และ SQL สำหรับส่งข้อมูลอุบัติเหตุจาก HOSxP ทุก 1 ชั่วโมง",
   alternates: { types: { "text/markdown": "/manual.md" } },
 };

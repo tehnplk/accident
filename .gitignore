@@ -55,6 +55,9 @@ test-results/
 .env*
 !.env.example
 
+# token given to hospitals (scripts/issue-send-token.mjs)
+/accident-send-token.txt
+
 # vercel
 .vercel
 .turbo/
