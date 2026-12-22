@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "พิษณุโลก-อุบัติเหตุ-สงกรานต์",
+  title: "พิษณุโลก-อุบัติเหตุ-ปีใหม่ 2570",
   description: "Supabase realtime feed for accident notifications.",
 };
 

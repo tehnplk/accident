@@ -587,7 +587,7 @@ export default function DashboardHome({ initialData }: DashboardHomeProps) {
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
               <div>
                 <h1 className="text-sm font-semibold tracking-tight text-slate-950 sm:text-lg">
-                  ข้อมูลผู้ได้รับบาดเจ็บและเสียชีวิตจากอุบัติเหตุทางถนนในช่วงเทศกาลสงกรานต์ ปี 2569 จังหวัดพิษณุโลก
+                  ข้อมูลผู้ได้รับบาดเจ็บและเสียชีวิตจากอุบัติเหตุทางถนนในช่วงเทศกาลปีใหม่ 2570 จังหวัดพิษณุโลก
                 </h1>
                 <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
                   ตั้งแต่วันที่ <span className="font-semibold text-slate-900">{dateRangeLabel}</span>

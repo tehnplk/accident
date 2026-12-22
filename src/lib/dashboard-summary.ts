@@ -103,8 +103,8 @@ const VEHICLE_PALETTE = [
 ];
 
 const OTHER_COLOR = "#94a3b8";
-const DASHBOARD_MIN_VISIT_DATE = "2026-04-10";
-const DASHBOARD_MAX_VISIT_DATE = "2026-04-16";
+const DASHBOARD_MIN_VISIT_DATE = "2026-12-22";
+const DASHBOARD_MAX_VISIT_DATE = "2027-01-10";
 const DEATH_STATUS_LABEL = "เสียชีวิต";
 const UNKNOWN_STATUS_LABEL = "ไม่ระบุ";
 const STATUS_DEATH_CONDITION = `COALESCE(confirm_dead.has_confirm_dead, false)`;
