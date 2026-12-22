@@ -10,7 +10,6 @@
   font-weight: 700;
   line-height: 1.4;
   color: #0f4a96;
-  scroll-margin-top: 1rem;
 }
 
 .content h3 {
@@ -20,21 +19,14 @@
   color: #0f172a;
 }
 
-.content :is(p, ul, ol) {
+.content :is(p, ul) {
   margin: 0.75rem 0;
   max-width: 72ch;
 }
 
-.content :is(ul, ol) {
-  padding-left: 1.5rem;
-}
-
 .content ul {
+  padding-left: 1.5rem;
   list-style: disc;
-}
-
-.content ol {
-  list-style: decimal;
 }
 
 .content li {
@@ -46,24 +38,10 @@
   font-weight: 700;
 }
 
-.content strong {
-  font-weight: 700;
-  color: #0f172a;
-}
-
 .content a {
   color: #1b64be;
   text-decoration: underline;
   text-underline-offset: 4px;
-}
-
-.content blockquote {
-  margin: 1.25rem 0;
-  max-width: 72ch;
-  border-radius: 0.5rem;
-  background: #fff1cc;
-  padding: 0.25rem 1rem;
-  color: #0f172a;
 }
 
 .content code {

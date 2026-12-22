@@ -3,6 +3,8 @@ import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 const PATIENT_API_TOKEN_SCOPE = "patient-api";
+/** Hospital tokens (scripts/issue-send-token.mjs): may POST /api/patient, nothing else. */
+export const PATIENT_SEND_TOKEN_SCOPE = "patient-send";
 const PATIENT_API_TOKEN_TTL_SECONDS = 60 * 60 * 12;
 
 function getRequiredEnv(name: string) {
@@ -58,7 +60,7 @@ export function createPatientApiToken() {
   return `${message}.${signature}`;
 }
 
-export function verifyPatientApiToken(token: string) {
+export function verifyPatientApiToken(token: string, extraScope?: string) {
   try {
     const [header, payload, signature] = token.split(".");
     if (!header || !payload || !signature) return false;
@@ -72,7 +74,8 @@ export function verifyPatientApiToken(token: string) {
     }
 
     const decodedPayload = JSON.parse(base64UrlDecode(payload)) as PatientApiJwtPayload;
-    if (decodedPayload.scope !== PATIENT_API_TOKEN_SCOPE) return false;
+    const { scope } = decodedPayload;
+    if (!scope || (scope !== PATIENT_API_TOKEN_SCOPE && scope !== extraScope)) return false;
     if (!Number.isFinite(decodedPayload.exp) || decodedPayload.exp <= Math.floor(Date.now() / 1000)) {
       return false;
     }
@@ -93,9 +96,9 @@ export function readPatientApiToken(request: Request) {
   return url.searchParams.get("token")?.trim() ?? "";
 }
 
-export function patientApiAuthorized(request: Request) {
+export function patientApiAuthorized(request: Request, extraScope?: string) {
   const token = readPatientApiToken(request);
-  return token ? verifyPatientApiToken(token) : false;
+  return token ? verifyPatientApiToken(token, extraScope) : false;
 }
 
 export function patientEncryptedValueSql(valueParamIndex: number, secretParamIndex: number) {

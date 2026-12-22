@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { dbQuery } from "@/lib/db";
 import {
+  PATIENT_SEND_TOKEN_SCOPE,
   getPatientAesSecret,
   patientApiAuthorized,
   patientDecryptedColumnSql,
@@ -281,11 +282,11 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    if (!patientApiAuthorized(request)) {
+    if (!patientApiAuthorized(request, PATIENT_SEND_TOKEN_SCOPE)) {
       return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
     }
 
-    const body = (await request.json()) as CreatePatientBody & {
+    const body= (await request.json()) as CreatePatientBody & {
       is_rejected?: unknown;
       rejected_note?: unknown;
     };
