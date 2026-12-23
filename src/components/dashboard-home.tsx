@@ -453,16 +453,6 @@ export default function DashboardHome({ initialData }: DashboardHomeProps) {
         <div className="grid items-start gap-4 lg:grid-cols-[3fr_2fr]">
           <div className="grid gap-4">
             <CaseTablePanel
-              title="แยกตามอำเภอที่เกิดเหตุ"
-              nameLabel="อำเภอ"
-              rows={initialData.districtRows.map((row) => ({
-                key: row.district,
-                name: row.district,
-                injured: Math.max(row.cases - row.deaths, 0),
-                deaths: row.deaths,
-              }))}
-            />
-            <CaseTablePanel
               title="แยกตามโรงพยาบาลที่รักษา"
               nameLabel="โรงพยาบาล"
               rows={initialData.hospitalTotals.map((row) => ({
@@ -470,6 +460,16 @@ export default function DashboardHome({ initialData }: DashboardHomeProps) {
                 name: row.hosname,
                 injured: row.injuredPatients,
                 deaths: row.deathPatients,
+              }))}
+            />
+            <CaseTablePanel
+              title="แยกตามอำเภอที่เกิดเหตุ"
+              nameLabel="อำเภอ"
+              rows={initialData.districtRows.map((row) => ({
+                key: row.district,
+                name: row.district,
+                injured: Math.max(row.cases - row.deaths, 0),
+                deaths: row.deaths,
               }))}
             />
           </div>
