@@ -461,6 +461,14 @@ export async function POST(request: NextRequest) {
           ext_dx,
           dx_list,
           alcohol
+      ),
+      -- A death reported by the hospital's HIS needs no separate confirmation.
+      confirmed AS (
+        INSERT INTO public.patient_road_accident_confirm_dead (patient_id, patient_cc_pi, patient_status)
+        SELECT id, COALESCE(cc, '-'), status
+        FROM inserted
+        WHERE source = 'auto' AND status = 'เสียชีวิต'
+        ON CONFLICT (patient_id) DO NOTHING
       )
       SELECT
         id,
