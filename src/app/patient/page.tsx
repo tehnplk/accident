@@ -8,6 +8,7 @@ import {
 import { redirect } from "next/navigation";
 import { dbQuery } from "@/lib/db";
 import {
+  ALL_PATIENTS_ORG_CODE,
   createPatientApiToken,
   getPatientAesSecret,
   patientDecryptedColumnSql,
@@ -266,13 +267,19 @@ async function loadInitialData(filters: FilterState, hcodes: string[]): Promise<
 }
 
 export default async function PatientPage(props: PatientPageProps) {
-  const resolvedSearchParams = await Promise.resolve(props.searchParams ?? {});
+  const resolvedSearchParams: Record<string, SearchParamsValue> = (await props.searchParams) ?? {};
   const initialFilters = parseInitialFilters(resolvedSearchParams);
 
   const session = await auth();
   if (session?.user?.status !== "approved") redirect("/login");
   const profile = parseProfileFromSession(session);
   const hcodes = extractProfileOrganizationHcodes(profile);
+  // Start on the user's own hospital. An empty `hospital=` means the user chose every hospital.
+  if (resolvedSearchParams.hospital === undefined && hcodes.length > 0 && !hcodes.includes(ALL_PATIENTS_ORG_CODE)) {
+    const params = new URLSearchParams({ hospital: hcodes[0] });
+    for (const [key, value] of Object.entries(resolvedSearchParams)) params.set(key, pickParam(value));
+    redirect(`/patient?${params}`);
+  }
   const canExportXlsx = hcodes.length > 0;
   if (profile) {
     const fullName =

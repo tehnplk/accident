@@ -665,7 +665,8 @@ function normalizePage(value: string | null, fallback: number) {
 function buildQueryString(state: FilterState) {
   const params = new URLSearchParams();
 
-  if (state.hospital.trim()) params.set("hospital", state.hospital.trim());
+  // Always present: without it the patient page falls back to the user's own hospital.
+  params.set("hospital", state.hospital.trim());
   if (state.name.trim()) params.set("name", state.name.trim());
   if (state.hn.trim()) params.set("hn", state.hn.trim());
   if (state.area.trim()) params.set("area", state.area.trim());

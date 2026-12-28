@@ -43,7 +43,7 @@ type PatientApiJwtPayload = {
 };
 
 /** Staff of the provincial health office may open every patient. */
-const ALL_PATIENTS_ORG_CODE = "00051";
+export const ALL_PATIENTS_ORG_CODE = "00051";
 
 export function getPatientAesSecret() {
   return getRequiredEnv("PATIENT_AES_SECRET");
