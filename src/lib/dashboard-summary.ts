@@ -127,7 +127,16 @@ function withOtherBucket<T>(
   return [...visible, createOther(otherValue)];
 }
 
-export async function loadDashboardSummary(): Promise<DashboardSummary> {
+/** Returns the day only when it is a real date inside the dashboard window. */
+export function parseDashboardDate(value: string | string[] | undefined): string | null {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(Date.parse(value))) return null;
+  return value >= DASHBOARD_MIN_VISIT_DATE && value <= DASHBOARD_MAX_VISIT_DATE ? value : null;
+}
+
+/** selectedDate narrows the breakdown cards only; the totals and the daily chart always cover the whole window. */
+export async function loadDashboardSummary(selectedDate: string | null): Promise<DashboardSummary> {
+  const breakdownRange = [selectedDate ?? DASHBOARD_MIN_VISIT_DATE, selectedDate ?? DASHBOARD_MAX_VISIT_DATE];
+
   const totalResult = await dbQuery<{ total: number; death_cases: number }>(
     `SELECT
        count(*)::int AS total,
@@ -170,9 +179,10 @@ export async function loadDashboardSummary(): Promise<DashboardSummary> {
          FROM public.patient_road_accident_confirm_dead
        ) confirm_dead ON confirm_dead.patient_id = p.id
        WHERE COALESCE(p.is_rejected, false) = false
-         AND p.visit_date BETWEEN DATE '${DASHBOARD_MIN_VISIT_DATE}' AND DATE '${DASHBOARD_MAX_VISIT_DATE}'
+         AND p.visit_date BETWEEN $1::date AND $2::date
        GROUP BY 1
        ORDER BY value DESC, label ASC`,
+      breakdownRange,
     ),
     dbQuery<LabelCountRow>(
       `SELECT
@@ -199,9 +209,10 @@ export async function loadDashboardSummary(): Promise<DashboardSummary> {
          FROM public.patient p
        ) p
        WHERE COALESCE(p.is_rejected, false) = false
-         AND p.visit_date BETWEEN DATE '${DASHBOARD_MIN_VISIT_DATE}' AND DATE '${DASHBOARD_MAX_VISIT_DATE}'
+         AND p.visit_date BETWEEN $1::date AND $2::date
        GROUP BY 1
        ORDER BY value DESC, label ASC`,
+      breakdownRange,
     ),
     dbQuery<LabelCountRow>(
       `SELECT
@@ -211,9 +222,10 @@ export async function loadDashboardSummary(): Promise<DashboardSummary> {
        JOIN public.patient p ON p.id = detail.patient_id
        LEFT JOIN public.acd_vihicle av ON av.code = detail.acd_vihicle
        WHERE COALESCE(p.is_rejected, false) = false
-         AND p.visit_date BETWEEN DATE '${DASHBOARD_MIN_VISIT_DATE}' AND DATE '${DASHBOARD_MAX_VISIT_DATE}'
+         AND p.visit_date BETWEEN $1::date AND $2::date
        GROUP BY 1
        ORDER BY value DESC, label ASC`,
+      breakdownRange,
     ),
     dbQuery<DistrictCountRow>(
       `SELECT
@@ -236,9 +248,10 @@ export async function loadDashboardSummary(): Promise<DashboardSummary> {
           FROM public.patient_road_accident_confirm_dead
         ) confirm_dead ON confirm_dead.patient_id = p.id
        WHERE COALESCE(p.is_rejected, false) = false
-         AND p.visit_date BETWEEN DATE '${DASHBOARD_MIN_VISIT_DATE}' AND DATE '${DASHBOARD_MAX_VISIT_DATE}'
+         AND p.visit_date BETWEEN $1::date AND $2::date
        GROUP BY 1
        ORDER BY cases DESC, district ASC`,
+      breakdownRange,
     ),
     dbQuery<HospitalTotalRow>(
       `SELECT
@@ -257,11 +270,12 @@ export async function loadDashboardSummary(): Promise<DashboardSummary> {
          FROM public.patient_road_accident_confirm_dead
        ) confirm_dead ON confirm_dead.patient_id = p.id
        WHERE COALESCE(p.is_rejected, false) = false
-         AND p.visit_date BETWEEN DATE '${DASHBOARD_MIN_VISIT_DATE}' AND DATE '${DASHBOARD_MAX_VISIT_DATE}'
+         AND p.visit_date BETWEEN $1::date AND $2::date
          AND p.hoscode IS NOT NULL
          AND trim(p.hoscode) <> ''
        GROUP BY p.hoscode
        ORDER BY total_patients DESC, p.hoscode ASC`,
+      breakdownRange,
     ),
     dbQuery<LastSyncRow>(
       `WITH ranked AS (

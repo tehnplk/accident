@@ -2,10 +2,22 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useState, type ReactNode } from "react";
-import { Clock3, X } from "lucide-react";
-import { BarElement, CategoryScale, Chart as ChartJS, LinearScale, Tooltip, type Plugin } from "chart.js";
-import { Bar } from "react-chartjs-2";
+import { useRouter } from "next/navigation";
+import { useEffect, useOptimistic, useRef, useState, useTransition, type ReactNode } from "react";
+import { CalendarDays, ChevronLeft, ChevronRight, Clock3, X } from "lucide-react";
+import {
+  BarController,
+  BarElement,
+  CategoryScale,
+  Chart as ChartJS,
+  LinearScale,
+  LineController,
+  LineElement,
+  PointElement,
+  Tooltip,
+  type Plugin,
+} from "chart.js";
+import { Chart } from "react-chartjs-2";
 import type {
   DashboardLinePoint,
   DashboardLastSyncRow,
@@ -14,16 +26,27 @@ import type {
 } from "@/lib/dashboard-summary";
 import { thaiFont } from "@/lib/thai-font";
 
-ChartJS.register(BarElement, CategoryScale, LinearScale, Tooltip);
+ChartJS.register(
+  BarController,
+  BarElement,
+  CategoryScale,
+  LinearScale,
+  LineController,
+  LineElement,
+  PointElement,
+  Tooltip,
+);
 
 // One meaning per color across the whole page.
 const TOTAL_COLOR = "#1b64be";
+const TOTAL_COLOR_DIMMED = "#b3cbe9";
+const TREND_COLOR = "#0f172a";
 const INJURED_COLOR = "#f2a600";
 const DEATH_COLOR = "#c92a2a";
 
 const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-offset-2";
 
-const columnValuePlugin: Plugin<"bar"> = {
+const columnValuePlugin: Plugin<"bar" | "line"> = {
   id: "columnValue",
   afterDatasetsDraw(chart) {
     const { ctx } = chart;
@@ -32,9 +55,16 @@ const columnValuePlugin: Plugin<"bar"> = {
     ctx.fillStyle = "#1e293b";
     ctx.textAlign = "center";
     ctx.textBaseline = "bottom";
+    // White halo keeps the number readable where the trend line crosses it.
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 4;
+    ctx.lineJoin = "round";
     chart.getDatasetMeta(0).data.forEach((column, index) => {
       const value = Number(chart.data.datasets[0].data[index] ?? 0);
-      if (value > 0) ctx.fillText(value.toLocaleString("th-TH"), column.x, column.y - 4);
+      if (value <= 0) return;
+      const text = value.toLocaleString("th-TH");
+      ctx.strokeText(text, column.x, column.y - 7);
+      ctx.fillText(text, column.x, column.y - 7);
     });
     ctx.restore();
   },
@@ -42,6 +72,7 @@ const columnValuePlugin: Plugin<"bar"> = {
 
 type DashboardHomeProps = {
   initialData: DashboardSummary;
+  selectedDate: string | null;
 };
 
 type CaseRow = {
@@ -130,6 +161,8 @@ function formatPercent(value: number, total: number) {
   if (!Number.isFinite(total) || total <= 0) return "0%";
   return `${Math.round((value / total) * 100)}%`;
 }
+
+const WEEKDAY_LABELS = ["อา.", "จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส."];
 
 const MONTH_LABELS = [
   "ม.ค.",
@@ -289,16 +322,163 @@ function CaseTablePanel({ title, nameLabel, rows }: { title: string; nameLabel: 
   );
 }
 
-function DailyPanel({ points }: { points: DashboardLinePoint[] }) {
-  const hasCases = points.some((point) => point.value > 0);
+type DayFilterProps = {
+  points: DashboardLinePoint[];
+  selectedDate: string | null;
+  onSelectDate: (date: string | null) => void;
+};
+
+/** Sticks to the top so the chosen day stays visible while reading the cards below. */
+function DatePickerBar({ points, selectedDate, onSelectDate }: DayFilterProps) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [monthIndex, setMonthIndex] = useState(0);
+  const pickerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+
+  const days = new Set(points.map((point) => point.label));
+  const months = [...new Set(points.map((point) => point.label.slice(0, 7)))];
+  const month = months[monthIndex] ?? "";
+  const [year, monthNumber] = month.split("-").map(Number);
+  const daysInMonth = month ? new Date(Date.UTC(year, monthNumber, 0)).getUTCDate() : 0;
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    function onPointerDown(event: PointerEvent) {
+      if (!pickerRef.current?.contains(event.target as Node)) setIsOpen(false);
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      setIsOpen(false);
+      triggerRef.current?.focus();
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [isOpen]);
+
+  function toggle() {
+    const shownDay = selectedDate ?? points.findLast((point) => point.value > 0)?.label ?? points[0]?.label ?? "";
+    setMonthIndex(Math.max(months.indexOf(shownDay.slice(0, 7)), 0));
+    setIsOpen(!isOpen);
+  }
+
+  function pick(date: string | null) {
+    onSelectDate(date);
+    setIsOpen(false);
+    triggerRef.current?.focus();
+  }
+
+  const arrowClass = `inline-flex h-10 w-10 items-center justify-center rounded-lg hover:bg-slate-100 disabled:text-slate-300 disabled:hover:bg-transparent focus-visible:outline-[#1b64be] ${FOCUS_RING}`;
+
+  return (
+    <div className="sticky top-0 z-10 flex items-center gap-3 rounded-xl bg-white px-5 py-3 font-semibold text-slate-900 shadow-md sm:px-6">
+      <span id="day-picker-label">วันที่</span>
+      {/* Not a native date input: browsers show those in their own locale, never the Thai format. */}
+      <div ref={pickerRef} className="relative">
+        <button
+          ref={triggerRef}
+          id="day-picker-value"
+          type="button"
+          aria-haspopup="dialog"
+          aria-expanded={isOpen}
+          aria-labelledby="day-picker-label day-picker-value"
+          className={`inline-flex min-w-52 items-center justify-between gap-3 rounded-lg border border-slate-300 bg-white px-3 py-2 hover:border-[#1b64be] focus-visible:outline-[#1b64be] ${FOCUS_RING}`}
+          onClick={toggle}
+        >
+          {selectedDate
+            ? `${WEEKDAY_LABELS[new Date(selectedDate).getUTCDay()]} ${toThaiDate(selectedDate)}`
+            : "ทุกวัน"}
+          <CalendarDays aria-hidden className="h-5 w-5 text-[#1b64be]" />
+        </button>
+
+        {isOpen ? (
+          <div
+            role="dialog"
+            aria-label="เลือกวันที่"
+            className="absolute left-0 top-full mt-2 w-72 rounded-xl border border-slate-200 bg-white p-3 shadow-xl"
+          >
+            <div className="flex items-center justify-between">
+              <button
+                type="button"
+                aria-label="เดือนก่อนหน้า"
+                className={arrowClass}
+                disabled={monthIndex === 0}
+                onClick={() => setMonthIndex(monthIndex - 1)}
+              >
+                <ChevronLeft aria-hidden className="h-5 w-5" />
+              </button>
+              <span aria-live="polite">
+                {MONTH_LABELS[monthNumber - 1]} {year + 543}
+              </span>
+              <button
+                type="button"
+                aria-label="เดือนถัดไป"
+                className={arrowClass}
+                disabled={monthIndex >= months.length - 1}
+                onClick={() => setMonthIndex(monthIndex + 1)}
+              >
+                <ChevronRight aria-hidden className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="mt-2 grid grid-cols-7 gap-1 text-center">
+              {WEEKDAY_LABELS.map((label) => (
+                <span key={label} aria-hidden className="py-1 text-sm text-slate-600">
+                  {label}
+                </span>
+              ))}
+              {Array.from({ length: daysInMonth }, (_, index) => {
+                const date = `${month}-${String(index + 1).padStart(2, "0")}`;
+                const isSelected = date === selectedDate;
+                return (
+                  <button
+                    key={date}
+                    type="button"
+                    aria-label={toThaiDate(date)}
+                    aria-pressed={isSelected}
+                    disabled={!days.has(date)}
+                    style={index === 0 ? { gridColumnStart: new Date(date).getUTCDay() + 1 } : undefined}
+                    className={`h-9 rounded-lg tabular-nums disabled:font-normal disabled:text-slate-300 focus-visible:outline-[#1b64be] ${FOCUS_RING} ${
+                      isSelected ? "bg-[#1b64be] text-white" : "enabled:hover:bg-[#e8f0fa]"
+                    }`}
+                    onClick={() => pick(date)}
+                  >
+                    {index + 1}
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              className={`mt-3 w-full rounded-lg bg-slate-100 py-2 hover:bg-slate-200 focus-visible:outline-[#1b64be] ${FOCUS_RING}`}
+              onClick={() => pick(null)}
+            >
+              ทุกวัน
+            </button>
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function DailyPanel({ points, selectedDate, onSelectDate }: DayFilterProps) {
+  const lastDayWithCases = points.findLastIndex((point) => point.value > 0);
+  const hasCases = lastDayWithCases >= 0;
 
   return (
     <Panel title="จำนวนผู้ประสบเหตุรายวัน">
       {!hasCases ? (
         <EmptyState />
       ) : (
-        <div className="h-64">
-          <Bar
+        <div className="h-64 cursor-pointer">
+          <Chart
+            type="bar"
             role="img"
             aria-label={`จำนวนผู้ประสบเหตุรายวัน: ${points
               .map((point) => `${toThaiDate(point.label, false)} ${point.value} ราย`)
@@ -307,10 +487,24 @@ function DailyPanel({ points }: { points: DashboardLinePoint[] }) {
               labels: points.map((point) => toThaiDate(point.label, false)),
               datasets: [
                 {
+                  type: "bar",
+                  order: 1,
                   data: points.map((point) => point.value),
-                  backgroundColor: TOTAL_COLOR,
+                  backgroundColor: points.map((point) =>
+                    !selectedDate || point.label === selectedDate ? TOTAL_COLOR : TOTAL_COLOR_DIMMED,
+                  ),
                   borderRadius: 4,
                   maxBarThickness: 32,
+                },
+                {
+                  type: "line",
+                  order: 0,
+                  // Stops at the last day with cases, so days still to come don't read as a drop to zero.
+                  data: points.map((point, index) => (index <= lastDayWithCases ? point.value : null)),
+                  borderColor: TREND_COLOR,
+                  borderWidth: 2,
+                  pointRadius: 3,
+                  pointBackgroundColor: TREND_COLOR,
                 },
               ],
             }}
@@ -320,8 +514,14 @@ function DailyPanel({ points }: { points: DashboardLinePoint[] }) {
               maintainAspectRatio: false,
               layout: { padding: { top: 22 } },
               interaction: { mode: "index", intersect: false },
+              onClick: (_event, elements) => {
+                const date = points[elements[0]?.index]?.label;
+                if (date) onSelectDate(date === selectedDate ? null : date);
+              },
               plugins: {
                 tooltip: {
+                  // The line repeats the column's value.
+                  filter: (item) => item.datasetIndex === 0,
                   backgroundColor: "#0f172a",
                   padding: 10,
                   displayColors: false,
@@ -347,7 +547,10 @@ function DailyPanel({ points }: { points: DashboardLinePoint[] }) {
   );
 }
 
-export default function DashboardHome({ initialData }: DashboardHomeProps) {
+export default function DashboardHome({ initialData, selectedDate }: DashboardHomeProps) {
+  const router = useRouter();
+  const [isFiltering, startFiltering] = useTransition();
+  const [shownDate, setShownDate] = useOptimistic(selectedDate);
   const [isLastSyncOpen, setIsLastSyncOpen] = useState(false);
   const [viewCount, setViewCount] = useState(initialData.viewCount);
   const deathCount = initialData.deathCases;
@@ -380,6 +583,13 @@ export default function DashboardHome({ initialData }: DashboardHomeProps) {
       active = false;
     };
   }, []);
+
+  function selectDate(date: string | null) {
+    startFiltering(() => {
+      setShownDate(date);
+      router.push(date ? `/?date=${date}` : "/", { scroll: false });
+    });
+  }
 
   return (
     <main className={`${thaiFont.className} min-h-screen bg-[#e8f0fa] text-base text-slate-800`}>
@@ -448,9 +658,14 @@ export default function DashboardHome({ initialData }: DashboardHomeProps) {
           <SummaryBlock label="เสียชีวิต" value={deathCount} className="bg-[#c92a2a] text-white" />
         </dl>
 
-        <DailyPanel points={initialData.dailyCases} />
+        <DatePickerBar points={initialData.dailyCases} selectedDate={shownDate} onSelectDate={selectDate} />
 
-        <div className="grid items-start gap-4 lg:grid-cols-[3fr_2fr]">
+        <DailyPanel points={initialData.dailyCases} selectedDate={shownDate} onSelectDate={selectDate} />
+
+        <div
+          aria-busy={isFiltering}
+          className={`grid items-start gap-4 transition-opacity lg:grid-cols-[3fr_2fr] ${isFiltering ? "opacity-50" : ""}`}
+        >
           <div className="grid gap-4">
             <CaseTablePanel
               title="แยกตามโรงพยาบาลที่รักษา"
